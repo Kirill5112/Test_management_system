@@ -8,13 +8,17 @@ import { provideStoreDevtools } from '@ngrx/store-devtools';
 
 import { routes } from './app.routes';
 import { errorInterceptor } from './core/interceptors/error.interceptor';
+import {testRunFeature} from './features/test-runs/store/test-run.reducer';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideRouter(routes),
     provideHttpClient(withInterceptors([errorInterceptor])),
     provideAnimationsAsync(),
-    provideStore({}),           // feature-сторы добавятся через provideState
+    provideStore({
+      [testRunFeature.name]: testRunFeature.reducer,
+      // [testResultFeature.name]: testResultFeature.reducer,
+    }),           // feature-сторы добавятся через provideState
     provideEffects([]),
     provideStoreDevtools({ maxAge: 25, logOnly: !isDevMode() }),
   ],

@@ -12,12 +12,12 @@ export const routes: Routes = [
         loadChildren: () =>
           import('./features/projects/projects.routes').then(m => m.PROJECTS_ROUTES),
       },
-/*      {
+      {
         path: 'test-runs',
         loadChildren: () =>
-          import('./features/test-runs/test-runs.routes').then(m => m.TEST_RUNS_ROUTES),
+          import('./features/test-runs/test-runs.routes').then(m => m.TEST_RUN_ROUTES),
       },
-      {
+/*      {
         path: 'test-results',
         loadChildren: () =>
           import('./features/test-results/test-results.routes').then(m => m.TEST_RESULTS_ROUTES),
