@@ -2,7 +2,7 @@ import { createActionGroup, props } from '@ngrx/store';
 import {
   TestResult, TestResultCreateRequest, TestResultStatus, TestResultUpdateRequest,
 } from '../../../core/models/test-result.model';
-import {PageResponse} from '../../../core/models/page.model';
+import { SpringPage } from '../../../core/models/page.model';
 
 export const TestResultActions = createActionGroup({
   source: 'TestResult',
@@ -14,7 +14,7 @@ export const TestResultActions = createActionGroup({
       size: number;
       sort?: string;
     }>(),
-    'Load Many Success': props<{ page: PageResponse<TestResult> }>(),
+    'Load Many Success': props<{ page: SpringPage<TestResult> }>(),
     'Load Many Failure': props<{ error: string }>(),
 
     'Create': props<{ request: TestResultCreateRequest }>(),

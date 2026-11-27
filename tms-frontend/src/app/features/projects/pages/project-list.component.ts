@@ -8,8 +8,7 @@ import {MatButtonModule} from '@angular/material/button';
 import {MatIconModule} from '@angular/material/icon';
 import {MatProgressSpinnerModule} from '@angular/material/progress-spinner';
 import {MatChipsModule} from '@angular/material/chips';
-import {projectsAdapter} from '../store/projects.reducer';
-import {ProjectsActions} from '../store/projects.actions';
+import { ProjectsActions } from '../store/projects.actions';
 import {selectAllProjects, selectProjectsLoading, selectProjectsTotal} from '../store/projects.selectors';
 
 @Component({

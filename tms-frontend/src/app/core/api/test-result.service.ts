@@ -1,27 +1,29 @@
 import { HttpClient } from '@angular/common/http';
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import {
   TestResult, TestResultCreateRequest, TestResultStatus,
   TestResultUpdateRequest,
 } from '../models/test-result.model';
-import {PageResponse} from '../models/page.model';
-import {toHttpParams} from './http-params.util';
+import { SpringPage } from '../models/page.model';
+import { toHttpParams } from './http-params.util';
+
+export interface TestResultListQuery {
+  testRunId: string;
+  status?: TestResultStatus;
+  page?: number;
+  size?: number;
+  sort?: string;
+}
 
 @Injectable({ providedIn: 'root' })
 export class TestResultService {
-  private readonly base = '/api/execution/test-results';
+  private readonly http = inject(HttpClient);
+  private readonly base = `${environment.apiUrl}/execution/test-results`;
 
-  constructor(private readonly http: HttpClient) {}
-
-  list(params: {
-    testRunId: string;
-    status?: TestResultStatus;
-    page: number;
-    size: number;
-    sort?: string;
-  }): Observable<PageResponse<TestResult>> {
-    return this.http.get<PageResponse<TestResult>>(this.base, {
+  list(params: TestResultListQuery): Observable<SpringPage<TestResult>> {
+    return this.http.get<SpringPage<TestResult>>(this.base, {
       params: toHttpParams(params),
     });
   }

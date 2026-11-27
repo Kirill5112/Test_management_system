@@ -2,7 +2,7 @@ import { createActionGroup, props } from '@ngrx/store';
 import {
   TestRun, TestRunCreateRequest, TestRunStatus, TestRunUpdateRequest,
 } from '../../../core/models/test-run.model';
-import {PageResponse} from '../../../core/models/page.model';
+import { PageResponse } from '../../../core/models/page-response.model';
 
 export const TestRunActions = createActionGroup({
   source: 'TestRun',

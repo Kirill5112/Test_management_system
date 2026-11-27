@@ -17,11 +17,11 @@ export const routes: Routes = [
         loadChildren: () =>
           import('./features/test-runs/test-runs.routes').then(m => m.TEST_RUN_ROUTES),
       },
-/*      {
+      {
         path: 'test-results',
         loadChildren: () =>
-          import('./features/test-results/test-results.routes').then(m => m.TEST_RESULTS_ROUTES),
-      },*/
+          import('./features/test-results/test-results.routes').then((m) => m.TEST_RESULTS_ROUTES),
+      },
     ],
   },
   { path: '**', redirectTo: '' },
