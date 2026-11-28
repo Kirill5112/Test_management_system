@@ -25,8 +25,8 @@ export const createTestResult$ = createEffect(
   (actions$ = inject(Actions), svc = inject(TestResultService)) =>
     actions$.pipe(
       ofType(TestResultActions.create),
-      concatMap(({ request }) =>
-        svc.create(request).pipe(
+      concatMap(({ testRunId, request }) =>
+        svc.create(testRunId, request).pipe(
           map((result) => TestResultActions.createSuccess({ result })),
           catchError((e) => of(TestResultActions.createFailure({ error: toError(e) }))),
         ),

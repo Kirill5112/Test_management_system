@@ -3,7 +3,13 @@ import { provideState } from '@ngrx/store';
 import { provideEffects } from '@ngrx/effects';
 import { projectsReducer } from './store/projects.reducer';
 import { projectsEffects } from './store/projects.effects';
+import { ProjectContextStore } from './project-shell/project-context.store';
+import { projectContextGuard, projectEditGuard } from './project-shell/project-context.guard';
 
+/**
+ * Сегмент `projects/:projectId` объявляется здесь один раз — проектные фичи
+ * подключаются как `children` и не содержат его в своих маршрутах.
+ */
 export const PROJECTS_ROUTES: Routes = [
   {
     path: '',
@@ -23,9 +29,30 @@ export const PROJECTS_ROUTES: Routes = [
           import('./pages/project-form.component').then(m => m.ProjectFormComponent),
       },
       {
-        path: ':id/edit',
+        path: ':projectId',
+        canActivate: [projectContextGuard],
+        providers: [ProjectContextStore],
         loadComponent: () =>
-          import('./pages/project-form.component').then(m => m.ProjectFormComponent),
+          import('./project-shell/project-shell.component').then(m => m.ProjectShellComponent),
+        children: [
+          { path: '', pathMatch: 'full', redirectTo: 'overview' },
+          {
+            path: 'overview',
+            loadComponent: () =>
+              import('./pages/project-overview.component').then(m => m.ProjectOverviewComponent),
+          },
+          {
+            path: 'settings',
+            canActivate: [projectEditGuard],
+            loadComponent: () =>
+              import('./pages/project-settings.component').then(m => m.ProjectSettingsComponent),
+          },
+          {
+            path: 'runs',
+            loadChildren: () =>
+              import('../test-runs/test-runs.routes').then(m => m.TEST_RUN_ROUTES),
+          },
+        ],
       },
     ],
   },

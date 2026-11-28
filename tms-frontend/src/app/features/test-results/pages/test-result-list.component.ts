@@ -14,6 +14,7 @@ import { MatTableModule } from '@angular/material/table';
 import { TestRunService } from '../../../core/api/test-run.service';
 import { TestResult } from '../../../core/models/test-result.model';
 import { TestRun } from '../../../core/models/test-run.model';
+import { ProjectContextStore } from '../../projects/project-shell/project-context.store';
 import { TestResultActions } from '../store/test-result.actions';
 import {
   selectAllTestResults,
@@ -40,14 +41,14 @@ import {
     MatChipsModule,
   ],
   template: `
-    @if (testRunId(); as runId) {
+    @if (runId(); as runId) {
       <div class="page-header">
         <div>
           <h1 class="page-title">Test Results</h1>
           @if (testRun(); as run) {
             <div class="run">
               <span class="muted">Run:</span>
-              <a [routerLink]="['/test-runs', run.id]">{{ run.name }}</a>
+              <a [routerLink]="['/projects', projectId(), 'runs', runId]">{{ run.name }}</a>
               <mat-chip [highlighted]="run.status === 'IN_PROGRESS'">{{ run.status }}</mat-chip>
             </div>
           }
@@ -60,14 +61,18 @@ import {
               Add result
             </button>
           }
-          <a mat-stroked-button [routerLink]="['/test-runs', runId]">
+          <a mat-stroked-button [routerLink]="['/projects', projectId(), 'runs', runId]">
             <mat-icon>arrow_back</mat-icon>
             To run
           </a>
         </div>
       </div>
 
-      @if (testRun(); as run) {
+      @if (!canWrite()) {
+        <p class="notice">
+          Project is <strong>ARCHIVED</strong> — results are read-only.
+        </p>
+      } @else if (testRun(); as run) {
         @if (run.status !== 'IN_PROGRESS') {
           <p class="notice">
             Run is <strong>{{ run.status }}</strong> — results are read-only.
@@ -142,15 +147,6 @@ import {
         [pageSize]="pageSize"
         [pageSizeOptions]="[10, 20, 50]"
         (page)="onPage($event)" />
-    } @else {
-      <h1 class="page-title">Test Results</h1>
-      <p class="muted">
-        Open a test run and click <strong>Results</strong> to see its results.
-      </p>
-      <a mat-flat-button color="primary" routerLink="/test-runs">
-        <mat-icon>play_circle</mat-icon>
-        Go to test runs
-      </a>
     }
   `,
   styles: [
@@ -190,29 +186,42 @@ export class TestResultListComponent implements OnInit {
   private readonly testRunApi = inject(TestRunService);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly context = inject(ProjectContextStore);
 
   readonly results$ = this.store.select(selectAllTestResults);
   readonly loading$ = this.store.select(selectTestResultsLoading);
   readonly total$ = this.store.select(selectTestResultsTotal);
   readonly cols = ['testCaseId', 'status', 'durationMs', 'executedById', 'executedAt', 'actions'];
 
+  readonly projectId = this.context.projectId;
   readonly testRun = signal<TestRun | null>(null);
-  readonly testRunId = signal<string | null>(null);
-  readonly canEdit = computed(() => this.testRun()?.status === 'IN_PROGRESS');
+  readonly runId = signal<string | null>(null);
+  readonly canWrite = this.context.canWrite;
+
+  /**
+   * Права (`canExecuteResults` + проект ACTIVE) и доменное состояние прогона
+   * (`IN_PROGRESS`) — разные условия, комбинируются явно.
+   */
+  readonly canEdit = computed(
+    () =>
+      this.context.canExecuteResults() &&
+      this.context.canWrite() &&
+      this.testRun()?.status === 'IN_PROGRESS',
+  );
 
   pageSize = 20;
   pageIndex = 0;
 
   ngOnInit(): void {
-    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
-      const id = params.get('testRunId');
-      this.testRunId.set(id);
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const runId = params.get('runId');
+      this.runId.set(runId);
       this.testRun.set(null);
       this.pageIndex = 0;
 
-      if (!id) return;
+      if (!runId) return;
 
-      this.loadTestRun(id);
+      this.loadTestRun(runId);
       this.load(0, this.pageSize);
     });
   }
@@ -223,14 +232,14 @@ export class TestResultListComponent implements OnInit {
   }
 
   addResult(): void {
-    const testRunId = this.testRunId();
+    const testRunId = this.runId();
     if (!testRunId || !this.canEdit()) return;
 
     this.openDialog({ testRunId });
   }
 
   edit(result: TestResult): void {
-    const testRunId = this.testRunId();
+    const testRunId = this.runId();
     if (!testRunId || !this.canEdit()) return;
 
     this.openDialog({ testRunId, result });
@@ -246,16 +255,16 @@ export class TestResultListComponent implements OnInit {
   private loadTestRun(id: string): void {
     this.testRunApi.getById(id).pipe(take(1)).subscribe({
       next: (run) => {
-        if (this.testRunId() === id) this.testRun.set(run);
+        if (this.runId() === id) this.testRun.set(run);
       },
       error: () => {
-        if (this.testRunId() === id) this.testRun.set(null);
+        if (this.runId() === id) this.testRun.set(null);
       },
     });
   }
 
   private load(page: number, size: number): void {
-    const testRunId = this.testRunId();
+    const testRunId = this.runId();
     if (!testRunId) return;
 
     this.pageIndex = page;

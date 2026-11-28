@@ -25,3 +25,9 @@ export interface ProjectUpdateRequest {
   description?: string | null;
   status: ProjectStatus;
 }
+
+/**
+ * Ввод формы создания: `ownerId` — не поле формы, его подставляет
+ * `ProjectService` из `CurrentUserService`.
+ */
+export type ProjectCreateInput = Omit<ProjectCreateRequest, 'ownerId'>;

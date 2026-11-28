@@ -1,6 +1,6 @@
 import { createActionGroup, props } from '@ngrx/store';
 import {
-  TestRun, TestRunCreateRequest, TestRunStatus, TestRunUpdateRequest,
+  TestRun, TestRunCreateInput, TestRunStatus, TestRunUpdateRequest,
 } from '../../../core/models/test-run.model';
 import { PageResponse } from '../../../core/models/page-response.model';
 
@@ -21,7 +21,7 @@ export const TestRunActions = createActionGroup({
     'Load One Success': props<{ run: TestRun }>(),
     'Load One Failure': props<{ error: string }>(),
 
-    'Create': props<{ request: TestRunCreateRequest }>(),
+    'Create': props<{ projectId: string; request: TestRunCreateInput }>(),
     'Create Success': props<{ run: TestRun }>(),
     'Create Failure': props<{ error: string }>(),
 

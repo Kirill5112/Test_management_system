@@ -35,3 +35,12 @@ export interface TestResultUpdateRequest {
   durationMs?: number | null;
   executedById?: string | null;
 }
+
+/**
+ * Ввод формы результата: `testRunId` берётся из URL, `executedById` — из
+ * `CurrentUserService`. Оба подставляет `TestResultService`.
+ */
+export type TestResultCreateInput = Omit<TestResultCreateRequest, 'testRunId' | 'executedById'>;
+
+/** Update: `executedById` проставляет сервис, поля формы его не содержат. */
+export type TestResultUpdateInput = Omit<TestResultUpdateRequest, 'executedById'>;

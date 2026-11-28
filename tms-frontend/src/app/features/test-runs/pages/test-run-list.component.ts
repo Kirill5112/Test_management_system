@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, computed, inject } from '@angular/core';
 import { AsyncPipe, DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Store } from '@ngrx/store';
@@ -13,6 +13,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { FormsModule } from '@angular/forms';
 import { TestRun, TestRunStatus, TEST_RUN_STATUSES } from '../../../core/models/test-run.model';
+import { ProjectContextStore } from '../../projects/project-shell/project-context.store';
 import { TestRunActions } from '../store/test-run.actions';
 import { selectAllTestRuns } from '../store/test-run.reducer';
 import {
@@ -32,18 +33,21 @@ import {
   template: `
     <div class="header">
       <h1>Test Runs</h1>
-      <button mat-flat-button color="primary" routerLink="new">
-        <mat-icon>add</mat-icon>
-        New test run
-      </button>
+      @if (canManage()) {
+        <button mat-flat-button color="primary" routerLink="new">
+          <mat-icon>add</mat-icon>
+          New test run
+        </button>
+      }
     </div>
 
-    <div class="filters">
-      <mat-form-field>
-        <mat-label>Project ID (UUID)</mat-label>
-        <input matInput [(ngModel)]="projectId" />
-      </mat-form-field>
+    @if (!canWrite()) {
+      <p class="notice">
+        Project is <strong>ARCHIVED</strong> — write operations are disabled.
+      </p>
+    }
 
+    <div class="filters">
       <mat-form-field>
         <mat-label>Status</mat-label>
         <mat-select [(ngModel)]="status">
@@ -71,10 +75,6 @@ import {
           <a [routerLink]="[r.id]">{{ r.name }}</a>
         </td>
       </ng-container>
-      <ng-container matColumnDef="projectId">
-        <th mat-header-cell *matHeaderCellDef>Project</th>
-        <td mat-cell *matCellDef="let r"><code>{{ r.projectId }}</code></td>
-      </ng-container>
       <ng-container matColumnDef="status">
         <th mat-header-cell *matHeaderCellDef>Status</th>
         <td mat-cell *matCellDef="let r">
@@ -92,30 +92,30 @@ import {
       <ng-container matColumnDef="actions">
         <th mat-header-cell *matHeaderCellDef></th>
         <td mat-cell *matCellDef="let r">
-          @if (r.status === 'CREATED') {
-            <button mat-icon-button title="Start" (click)="start(r)">
-              <mat-icon>play_arrow</mat-icon>
-            </button>
-            <a mat-icon-button title="Edit" [routerLink]="[r.id, 'edit']">
-              <mat-icon>edit</mat-icon>
-            </a>
-            <button mat-icon-button title="Delete" (click)="remove(r)">
-              <mat-icon>delete</mat-icon>
-            </button>
+          @if (canManage()) {
+            @if (r.status === 'CREATED') {
+              <button mat-icon-button title="Start" (click)="start(r)">
+                <mat-icon>play_arrow</mat-icon>
+              </button>
+              <a mat-icon-button title="Edit" [routerLink]="[r.id, 'edit']">
+                <mat-icon>edit</mat-icon>
+              </a>
+              <button mat-icon-button title="Delete" (click)="remove(r)">
+                <mat-icon>delete</mat-icon>
+              </button>
+            }
+            @if (r.status === 'IN_PROGRESS') {
+              <button mat-icon-button title="Complete" (click)="complete(r)">
+                <mat-icon>check</mat-icon>
+              </button>
+            }
+            @if (r.status === 'CREATED' || r.status === 'IN_PROGRESS') {
+              <button mat-icon-button title="Abort" (click)="abort(r)">
+                <mat-icon>stop</mat-icon>
+              </button>
+            }
           }
-          @if (r.status === 'IN_PROGRESS') {
-            <button mat-icon-button title="Complete" (click)="complete(r)">
-              <mat-icon>check</mat-icon>
-            </button>
-          }
-          @if (r.status === 'CREATED' || r.status === 'IN_PROGRESS') {
-            <button mat-icon-button title="Abort" (click)="abort(r)">
-              <mat-icon>stop</mat-icon>
-            </button>
-          }
-          <a mat-icon-button title="Results"
-             [routerLink]="['/test-results']"
-             [queryParams]="{ testRunId: r.id }">
+          <a mat-icon-button title="Results" [routerLink]="[r.id, 'results']">
             <mat-icon>check_circle</mat-icon>
           </a>
         </td>
@@ -146,6 +146,12 @@ import {
       margin-bottom: 16px;
     }
 
+    .notice {
+      padding: 8px 12px;
+      border-radius: 4px;
+      background: rgba(255, 193, 7, 0.16);
+    }
+
     table {
       width: 100%;
     }
@@ -153,14 +159,20 @@ import {
 })
 export class TestRunListComponent implements OnInit {
   private readonly store = inject(Store);
+  private readonly context = inject(ProjectContextStore);
 
   readonly runs$ = this.store.select(selectAllTestRuns);
   readonly loading$ = this.store.select(selectTestRunLoading);
   readonly total$ = this.store.select(selectTestRunTotal);
-  readonly cols = ['name', 'projectId', 'status', 'environment', 'createdAt', 'actions'];
+  readonly cols = ['name', 'status', 'environment', 'createdAt', 'actions'];
   readonly statuses = TEST_RUN_STATUSES;
 
-  projectId = '';
+  readonly canWrite = this.context.canWrite;
+  /** Права на действия с прогонами: членство в проекте + проект ACTIVE. */
+  readonly canManage = computed(
+    () => this.context.canManageRuns() && this.context.canWrite(),
+  );
+
   status: TestRunStatus | null = null;
   pageSize = 20;
 
@@ -196,8 +208,11 @@ export class TestRunListComponent implements OnInit {
   }
 
   private load(page: number, size: number): void {
+    const projectId = this.context.projectId();
+    if (!projectId) return;
+
     this.store.dispatch(TestRunActions.loadMany({
-      projectId: this.projectId || undefined,
+      projectId,
       status: this.status ?? undefined,
       page,
       size,

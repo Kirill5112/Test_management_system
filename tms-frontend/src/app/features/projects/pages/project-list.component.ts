@@ -39,23 +39,14 @@ import {selectAllProjects, selectProjectsLoading, selectProjectsTotal} from '../
       </ng-container>
       <ng-container matColumnDef="name">
         <th mat-header-cell *matHeaderCellDef>Name</th>
-        <td mat-cell *matCellDef="let p">{{ p.name }}</td>
+        <td mat-cell *matCellDef="let p">
+          <a [routerLink]="[p.id, 'overview']">{{ p.name }}</a>
+        </td>
       </ng-container>
       <ng-container matColumnDef="status">
         <th mat-header-cell *matHeaderCellDef>Status</th>
         <td mat-cell *matCellDef="let p">
           <mat-chip [highlighted]="p.status === 'ACTIVE'">{{ p.status }}</mat-chip>
-        </td>
-      </ng-container>
-      <ng-container matColumnDef="actions">
-        <th mat-header-cell *matHeaderCellDef></th>
-        <td mat-cell *matCellDef="let p">
-          <a mat-icon-button [routerLink]="[p.id, 'edit']">
-            <mat-icon>edit</mat-icon>
-          </a>
-          <button mat-icon-button (click)="remove(p.id)">
-            <mat-icon>delete</mat-icon>
-          </button>
         </td>
       </ng-container>
 
@@ -88,7 +79,7 @@ export class ProjectListComponent implements OnInit {
   readonly projects$ = this.store.select(selectAllProjects);
   readonly loading$ = this.store.select(selectProjectsLoading);
   readonly total$ = this.store.select(selectProjectsTotal);
-  readonly cols = ['key', 'name', 'status', 'actions'];
+  readonly cols = ['key', 'name', 'status'];
 
   ngOnInit(): void {
     this.store.dispatch(ProjectsActions.loadList({page: 0, size: 20}));
@@ -96,11 +87,5 @@ export class ProjectListComponent implements OnInit {
 
   onPage(e: PageEvent): void {
     this.store.dispatch(ProjectsActions.loadList({page: e.pageIndex, size: e.pageSize}));
-  }
-
-  remove(id: string): void {
-    if (confirm('Delete project?')) {
-      this.store.dispatch(ProjectsActions.delete({id: id}));
-    }
   }
 }

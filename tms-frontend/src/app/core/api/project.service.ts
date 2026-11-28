@@ -2,8 +2,11 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { CurrentUserService } from '../auth/current-user.service';
 import { PageResponse } from '../models/page-response.model';
-import { Project, ProjectCreateRequest, ProjectStatus, ProjectUpdateRequest } from '../models/project.model';
+import {
+  Project, ProjectCreateInput, ProjectStatus, ProjectUpdateRequest,
+} from '../models/project.model';
 
 export interface ProjectListQuery {
   page?: number;
@@ -16,6 +19,7 @@ export interface ProjectListQuery {
 @Injectable({ providedIn: 'root' })
 export class ProjectService {
   private readonly http = inject(HttpClient);
+  private readonly currentUser = inject(CurrentUserService);
   private readonly baseUrl = `${environment.apiUrl}/repository/projects`;
 
   list(query: ProjectListQuery = {}): Observable<PageResponse<Project>> {
@@ -37,8 +41,12 @@ export class ProjectService {
     return this.http.get<Project>(`${this.baseUrl}/by-key/${key}`);
   }
 
-  create(body: ProjectCreateRequest): Observable<Project> {
-    return this.http.post<Project>(this.baseUrl, body);
+  /** `ownerId` — «кто создал»: подставляется здесь, а не в форме. */
+  create(input: ProjectCreateInput): Observable<Project> {
+    return this.http.post<Project>(this.baseUrl, {
+      ...input,
+      ownerId: this.currentUser.userId(),
+    });
   }
 
   update(id: string, body: ProjectUpdateRequest): Observable<Project> {

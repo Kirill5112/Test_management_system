@@ -1,6 +1,6 @@
 import { createActionGroup, emptyProps, props } from '@ngrx/store';
 import { PageResponse } from '../../../core/models/page-response.model';
-import { Project, ProjectCreateRequest, ProjectUpdateRequest } from '../../../core/models/project.model';
+import { Project, ProjectCreateInput, ProjectUpdateRequest } from '../../../core/models/project.model';
 
 export const ProjectsActions = createActionGroup({
   source: 'Projects',
@@ -9,7 +9,7 @@ export const ProjectsActions = createActionGroup({
     'Load List Success': props<{ page: PageResponse<Project> }>(),
     'Load List Failure': props<{ error: string }>(),
 
-    'Create':         props<{ body: ProjectCreateRequest }>(),
+    'Create':         props<{ body: ProjectCreateInput }>(),
     'Create Success': props<{ project: Project }>(),
     'Create Failure': props<{ error: string }>(),
 

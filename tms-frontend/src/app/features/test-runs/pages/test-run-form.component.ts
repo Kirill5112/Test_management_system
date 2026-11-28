@@ -1,12 +1,15 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
+import { Actions, ofType } from '@ngrx/effects';
 import { take } from 'rxjs';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
 import { TestRunService } from '../../../core/api/test-run.service';
+import { ProjectContextStore } from '../../projects/project-shell/project-context.store';
 import { TestRunActions } from '../store/test-run.actions';
 
 @Component({
@@ -18,15 +21,11 @@ import { TestRunActions } from '../store/test-run.actions';
   template: `
     <h1>{{ isEdit ? 'Edit test run' : 'New test run' }}</h1>
 
-    <form [formGroup]="form" (ngSubmit)="submit()" class="form">
-      <mat-form-field>
-        <mat-label>Project ID (UUID)</mat-label>
-        <input matInput formControlName="projectId" />
-        @if (form.controls.projectId.hasError('required')) {
-          <mat-error>Обязательное поле</mat-error>
-        }
-      </mat-form-field>
+    @if (project(); as p) {
+      <p class="muted">Project: <strong>{{ p.key }}</strong> — {{ p.name }}</p>
+    }
 
+    <form [formGroup]="form" (ngSubmit)="submit()" class="form">
       <mat-form-field>
         <mat-label>Name</mat-label>
         <input matInput formControlName="name" maxlength="255" />
@@ -50,19 +49,11 @@ import { TestRunActions } from '../store/test-run.actions';
         <input matInput formControlName="buildVersion" maxlength="100" />
       </mat-form-field>
 
-      @if (!isEdit) {
-        <mat-form-field>
-          <mat-label>Created by (user UUID)</mat-label>
-          <input matInput formControlName="createdById" />
-          @if (form.controls.createdById.hasError('required')) {
-            <mat-error>Обязательное поле</mat-error>
-          }
-        </mat-form-field>
-      }
-
       <div class="actions">
         <button mat-button type="button" (click)="cancel()">Cancel</button>
-        <button mat-flat-button color="primary" [disabled]="form.invalid">Save</button>
+        <button mat-flat-button color="primary" [disabled]="form.invalid || !canWrite()">
+          Save
+        </button>
       </div>
     </form>
   `,
@@ -76,71 +67,69 @@ export class TestRunFormComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly store = inject(Store);
+  private readonly actions$ = inject(Actions);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(TestRunService);
+  private readonly context = inject(ProjectContextStore);
+
+  readonly project = this.context.project;
+  readonly canWrite = this.context.canWrite;
 
   readonly form = this.fb.nonNullable.group({
-    projectId:    ['', [Validators.required]],
     name:         ['', [Validators.required, Validators.maxLength(255)]],
     description:  [null as string | null],
     environment:  [null as string | null, [Validators.maxLength(100)]],
     buildVersion: [null as string | null, [Validators.maxLength(100)]],
-    createdById:  ['', [Validators.required]],
   });
 
   get isEdit(): boolean {
-    return this.route.snapshot.paramMap.has('id');
+    return this.route.snapshot.paramMap.has('runId');
   }
 
   ngOnInit(): void {
-    const id = this.route.snapshot.paramMap.get('id');
-    if (id) {
-      // projectId / createdById — иммутабельны, в update не отправляем
-      this.form.controls.projectId.disable();
-      this.form.controls.createdById.disable();
-      this.api.getById(id).pipe(take(1)).subscribe(r => {
+    const runId = this.route.snapshot.paramMap.get('runId');
+    if (runId) {
+      this.api.getById(runId).pipe(take(1)).subscribe(r => {
         this.form.patchValue({
-          projectId: r.projectId,
           name: r.name,
           description: r.description,
           environment: r.environment,
           buildVersion: r.buildVersion,
-          createdById: r.createdById,
         });
       });
     }
   }
 
   submit(): void {
-    if (this.form.invalid) return;
-    const raw = this.form.getRawValue();
-    const id = this.route.snapshot.paramMap.get('id');
+    const projectId = this.context.projectId();
+    if (!projectId || this.form.invalid || !this.canWrite()) return;
 
-    if (id) {
-      this.store.dispatch(TestRunActions.update({
-        id,
-        request: {
-          name: raw.name,
-          description: raw.description,
-          environment: raw.environment,
-          buildVersion: raw.buildVersion,
-        },
-      }));
-    } else {
-      this.store.dispatch(TestRunActions.create({
-        request: {
-          projectId: raw.projectId,
-          name: raw.name,
-          description: raw.description,
-          environment: raw.environment,
-          buildVersion: raw.buildVersion,
-          createdById: raw.createdById,
-        },
-      }));
+    const raw = this.form.getRawValue();
+    const runId = this.route.snapshot.paramMap.get('runId');
+
+    if (runId) {
+      this.store.dispatch(TestRunActions.update({ id: runId, request: raw }));
+      void this.router.navigate(['/projects', projectId, 'runs', runId]);
+      return;
     }
-    this.router.navigate(['/test-runs']);
+
+    this.actions$
+      .pipe(
+        ofType(TestRunActions.createSuccess),
+        take(1),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(({ run }) => {
+        void this.router.navigate(['/projects', projectId, 'runs', run.id]);
+      });
+
+    this.store.dispatch(TestRunActions.create({ projectId, request: raw }));
   }
 
   cancel(): void {
-    this.router.navigate(['/test-runs']);
+    const projectId = this.context.projectId();
+    void this.router.navigate(
+      projectId ? ['/projects', projectId, 'runs'] : ['/projects'],
+    );
   }
 }

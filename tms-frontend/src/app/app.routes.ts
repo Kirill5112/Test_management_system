@@ -13,16 +13,16 @@ export const routes: Routes = [
           import('./features/projects/projects.routes').then(m => m.PROJECTS_ROUTES),
       },
       {
-        path: 'test-runs',
-        loadChildren: () =>
-          import('./features/test-runs/test-runs.routes').then(m => m.TEST_RUN_ROUTES),
+        path: 'forbidden',
+        loadComponent: () =>
+          import('./core/pages/forbidden.component').then(m => m.ForbiddenComponent),
       },
       {
-        path: 'test-results',
-        loadChildren: () =>
-          import('./features/test-results/test-results.routes').then((m) => m.TEST_RESULTS_ROUTES),
+        path: 'not-found',
+        loadComponent: () =>
+          import('./core/pages/not-found.component').then(m => m.NotFoundComponent),
       },
+      { path: '**', redirectTo: 'not-found' },
     ],
   },
-  { path: '**', redirectTo: '' },
 ];

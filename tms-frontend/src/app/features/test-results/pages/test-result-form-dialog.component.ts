@@ -70,11 +70,6 @@ export interface TestResultDialogData {
           <mat-label>Actual result</mat-label>
           <textarea matInput formControlName="actualResult" rows="2"></textarea>
         </mat-form-field>
-
-        <mat-form-field>
-          <mat-label>Executed by (user UUID, optional)</mat-label>
-          <input matInput formControlName="executedById" />
-        </mat-form-field>
       </form>
     </mat-dialog-content>
 
@@ -119,7 +114,6 @@ export class TestResultFormDialogComponent implements OnInit {
     comment: this.fb.control<string | null>(null),
     actualResult: this.fb.control<string | null>(null),
     durationMs: this.fb.control<number | null>(null, Validators.min(0)),
-    executedById: this.fb.control<string | null>(null),
   });
 
   get isEdit(): boolean {
@@ -149,7 +143,6 @@ export class TestResultFormDialogComponent implements OnInit {
         comment: result.comment,
         actualResult: result.actualResult,
         durationMs: result.durationMs,
-        executedById: result.executedById,
       });
       // testRunId / testCaseId иммутабельны — в update не отправляем.
       this.form.controls.testCaseId.disable();
@@ -161,7 +154,6 @@ export class TestResultFormDialogComponent implements OnInit {
 
     const raw = this.form.getRawValue();
     const durationMs = raw.durationMs == null ? null : Number(raw.durationMs);
-    const executedById = raw.executedById?.trim() || null;
 
     this.submitting.set(true);
 
@@ -174,21 +166,19 @@ export class TestResultFormDialogComponent implements OnInit {
             comment: raw.comment,
             actualResult: raw.actualResult,
             durationMs,
-            executedById,
           },
         }),
       );
     } else {
       this.store.dispatch(
         TestResultActions.create({
+          testRunId: this.data.testRunId,
           request: {
-            testRunId: this.data.testRunId,
             testCaseId: raw.testCaseId.trim(),
             status: raw.status,
             comment: raw.comment,
             actualResult: raw.actualResult,
             durationMs,
-            executedById,
           },
         }),
       );

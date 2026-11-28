@@ -2,9 +2,10 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { CurrentUserService } from '../auth/current-user.service';
 import {
-  TestResult, TestResultCreateRequest, TestResultStatus,
-  TestResultUpdateRequest,
+  TestResult, TestResultCreateInput, TestResultStatus,
+  TestResultUpdateInput,
 } from '../models/test-result.model';
 import { SpringPage } from '../models/page.model';
 import { toHttpParams } from './http-params.util';
@@ -20,6 +21,7 @@ export interface TestResultListQuery {
 @Injectable({ providedIn: 'root' })
 export class TestResultService {
   private readonly http = inject(HttpClient);
+  private readonly currentUser = inject(CurrentUserService);
   private readonly base = `${environment.apiUrl}/execution/test-results`;
 
   list(params: TestResultListQuery): Observable<SpringPage<TestResult>> {
@@ -32,12 +34,21 @@ export class TestResultService {
     return this.http.get<TestResult>(`${this.base}/${id}`);
   }
 
-  create(request: TestResultCreateRequest): Observable<TestResult> {
-    return this.http.post<TestResult>(this.base, request);
+  /** `testRunId` — из URL, `executedById` — текущий пользователь. */
+  create(testRunId: string, input: TestResultCreateInput): Observable<TestResult> {
+    return this.http.post<TestResult>(this.base, {
+      ...input,
+      testRunId,
+      executedById: this.currentUser.userId(),
+    });
   }
 
-  update(id: string, request: TestResultUpdateRequest): Observable<TestResult> {
-    return this.http.put<TestResult>(`${this.base}/${id}`, request);
+  /** `executedById` проставляет сервис: исполнитель — тот, кто вносит результат. */
+  update(id: string, input: TestResultUpdateInput): Observable<TestResult> {
+    return this.http.put<TestResult>(`${this.base}/${id}`, {
+      ...input,
+      executedById: this.currentUser.userId(),
+    });
   }
 
   delete(id: string): Observable<void> {

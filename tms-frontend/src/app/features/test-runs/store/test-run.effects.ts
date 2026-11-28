@@ -33,8 +33,8 @@ export class TestRunEffects {
   // Мутации — concatMap, чтобы быстрые клики не гонялись.
   create$ = createEffect(() => this.actions$.pipe(
     ofType(TestRunActions.create),
-    concatMap(({ request }) =>
-      this.service.create(request).pipe(
+    concatMap(({ projectId, request }) =>
+      this.service.create(projectId, request).pipe(
         map(run => TestRunActions.createSuccess({ run })),
         catchError(e => of(TestRunActions.createFailure({ error: toError(e) }))),
       )),

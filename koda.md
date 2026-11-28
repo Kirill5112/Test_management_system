@@ -1,12 +1,14 @@
 # koda.md — рабочая память по проекту TMS
 
-> Личные заметки ассистента: карта репозитория, фактическое состояние кода, расхождения с `docs/v2`, известные баги фронта, команды. Источник истины по требованиям — `docs/v2/*.md` (5 конспектов). Здесь — то, что проверено в коде.
+> Личные заметки ассистента: карта репозитория, фактическое состояние кода, расхождения с `docs/v2`, известные баги фронта, команды. Источник истины по требованиям — `docs/v2/*.md` (**6 конспектов**; Конспект 6 — дизайн фронта: project-centric IA, доступ по участникам проекта, четыре шва под авторизацию). Здесь — то, что проверено в коде.
 
 ## 1. Что это за проект
 
 TMS — система управления тестированием. Backend: Java 21 + Spring Boot 4.0.x (milestone) + Spring Cloud 2025.1.x, PostgreSQL 18, Kafka 4.0 (KRaft), Eureka + Gateway. Frontend: Angular 22 + Angular Material + NgRx (классический Store).
 
 7 доменных сущностей: `User`, `Project`, `ProjectMember`, `TestSuite`, `TestCase` (repo-сервис) + `TestRun`, `TestResult`, `BugReport` (exec-сервис).
+
+**Домен доступа:** проект не существует в отрыве от участников. Видеть/менять проект, его наборы, кейсы, прогоны, результаты и баги может только `ProjectMember`. Авторизации пока нет, но фронт проектируется под это правило (Конспект 6).
 
 ## 2. Карта репозитория
 
@@ -19,10 +21,10 @@ test-repository-service — :8081, схема test_repository, пакет org.le
 test-execution-service  — :8082, схема test_execution, пакет org.learn.testExecutionService.*
 tms-frontend/           — Angular 22, отдельный npm-проект (НЕ maven-модуль)
 docker-compose.yml      — Postgres 18 (:5432), Kafka (:9092), Kafka UI (:8090)
-docs/v1/, docs/v2/      — v2 актуальны (сжатая версия v1)
+docs/v1/, docs/v2/      — v2 актуальны (6 конспектов)
 ```
 
-**Backend сейчас рабочий — не трогать** (по указанию пользователя). Дальнейшая работа — только Angular-фронт.
+**Бэкенд рабочий.** Небольшие правки допускаются, но **только после согласования с пользователем** (список — §10). Основная работа — Angular-фронт.
 
 ## 3. Расхождения «документация ↔ код» (важно)
 
@@ -33,7 +35,9 @@ docs/v1/, docs/v2/      — v2 актуальны (сжатая версия v1)
 | фронт: zone-based CD | zoneless (нет `zone.js`, нет `provideZoneChangeDetection`) |
 | фронт: тесты Jasmine/Karma | vitest + jsdom (`@angular/build:unit-test`) |
 | `PageResponse` = `content,totalElements,totalPages,number,size,first,last` | record `content, page, size, totalElements, totalPages` |
-| Angular Material theme `indigo-pink` подключена | prebuilt `indigo-pink.css` подключена в `angular.json`; `styles.scss` — глобальные стили |
+| Angular Material theme `indigo-pink` подключена | prebuilt `indigo-pink.css` в `angular.json`; `styles.scss` — глобальные стили |
+| фронт: плоские `/test-runs`, `/test-results?testRunId=` | **волна 0 выполнена:** `/projects/:projectId/runs`, `/projects/:projectId/runs/:runId/results` |
+| пользователь определяется авторизацией | заглушка `environment.devUserId` + `CurrentUserService` (волна 0) |
 
 ## 4. Фактический API-контракт (проверено в контроллерах)
 
@@ -46,40 +50,67 @@ docs/v1/, docs/v2/      — v2 актуальны (сжатая версия v1)
 2. Сырой Spring `Page<T>` → `{ content, totalElements, totalPages, number, size, first, last, pageable, ... }`
    Используют: `/test-results` (**обязателен `?testRunId=`**), `/users`.
 
+**Серверные фильтры списков:**
+
+| Endpoint | Фильтры | Примечание |
+|---|---|---|
+| `/projects` | `status` | по членству не фильтруется (Б-8) |
+| `/test-suites` | `projectId`, `parentSuiteId` | ок |
+| `/test-cases` | `suiteId` | `projectId` нет (Б-4) |
+| `/project-members` | `projectId`, `userId` | **игнорируются, отдаётся `findAll`** (Б-1) |
+| `/test-runs` | `projectId`, `status` | ок |
+| `/test-results` | `testRunId` (обязателен), `status` | ок |
+| `/bug-reports` | `projectId`, `status`, `severity`, `assigneeId`, `reporterId` | ок |
+| `/users` | — | нет `search`/`role`/`active` (Б-2) |
+
 **`ErrorResponse`** (`NON_NULL`): `{ timestamp, status, error, code, message, path, details }`. `code` — из `ErrorCode` (16 значений: `*_NOT_FOUND`, `PROJECT_KEY_EXISTS`, `USERNAME_ALREADY_EXISTS`, `EMAIL_ALREADY_EXISTS`, `TEST_RESULT_ALREADY_EXISTS`, `TEST_RUN_INVALID_STATE`, `REPOSITORY_UNAVAILABLE`, `PROJECT_MEMBER_ALREADY_EXISTS`, `TEST_SUITE_INVALID_PARENT`).
 
 **DTO, важные для фронта:**
-- `TestRunResponse`: `id, projectId, name, description, status, environment, buildVersion, startedAt, finishedAt, createdById, createdAt, updatedAt` — совпадает с `test-run.model.ts`.
+- `TestRunResponse`: `id, projectId, name, description, status, environment, buildVersion, startedAt, finishedAt, createdById, createdAt, updatedAt`.
 - `TestRunCreateRequest`: `projectId, name, description, environment, buildVersion, createdById`. `TestRunUpdateRequest`: только `name, description, environment, buildVersion`.
 - `TestResultResponse`: `id, testRunId, testCaseId, status, comment, actualResult, durationMs, executedById, executedAt, createdAt, updatedAt`.
 - `TestResultCreateRequest`: `testRunId, testCaseId, status, comment, actualResult, durationMs, executedById`. Update — то же без `testRunId/testCaseId`.
 - `ProjectResponse`: `id, key, name, description, ownerId, status, createdAt, updatedAt`.
+- `ProjectMemberResponse`: `projectId, userId, roleInProject` (**без username/email** → Б-3). Ключ составной, не `id`.
+- `TestSuiteResponse`: `id, projectId, parentSuiteId, name, description, position, createdAt, updatedAt`.
+- `TestCaseResponse`: `id, suiteId, title, description, preconditions, steps[], expectedResult, priority, type, status, createdById, createdAt, updatedAt`.
+- `BugReportResponse`: `id, testResultId, projectId, title, description, status, severity, priority, assigneeId, reporterId, resolvedAt, createdAt, updatedAt`.
+- `BugReportCreateRequest`: `testResultId?, projectId, title, description, severity, priority, assigneeId?, reporterId`.
 - `UserResponse`: `id, username, email, firstName, lastName, role, active, createdAt, updatedAt` (без `passwordHash`).
+- `UserCreateRequest`: `username, email, password, firstName, lastName, role, active`. `UserUpdateRequest` — без пароля. `ChangePasswordRequest`: `password`. `DELETE /users/{id}` = деактивация.
 
-**Бизнес-правила:** `TestRun` CREATED→IN_PROGRESS→COMPLETED (+`finishedAt` + Kafka `TestRunFinished`); ABORTED из CREATED/IN_PROGRESS; update/delete только в CREATED. `TestResult` create/update/delete — только при прогоне IN_PROGRESS (`409 TEST_RUN_INVALID_STATE`). `TestRunFinished.summary.total` включает SKIPPED.
+**Enum'ы (tms-common):** `UserRole {ADMIN, MANAGER, TESTER, DEVELOPER}`, `ProjectRole {MANAGER, TESTER, DEVELOPER}`, `ProjectStatus {ACTIVE, ARCHIVED}`, `TestRunStatus`, `TestResultStatus`, `TestCaseType/Status/Priority`, `BugStatus/Severity/Priority`.
 
-## 5. Состояние фронта (собран, фичи Projects/TestRuns/TestResults готовы)
+**Бизнес-правила:** `TestRun` CREATED→IN_PROGRESS→COMPLETED (+`finishedAt` + Kafka `TestRunFinished`); ABORTED из CREATED/IN_PROGRESS; update/delete только в CREATED. `TestResult` create/update/delete — только при прогоне IN_PROGRESS (`409 TEST_RUN_INVALID_STATE`). `TestRunFinished.summary.total` включает SKIPPED. `ProjectService.create` не валидирует `ownerId` и не добавляет создателя в участники (TODO в коде → Б-5).
 
-### 5.1. Что починено/сделано
+## 5. Состояние фронта
 
-1. Сборка зелёная: `provideAnimationsAsync()` убран (Material 22 не требует `@angular/animations`); prebuilt-тема `indigo-pink` подключена в `angular.json`, Roboto + Material Icons — в `index.html`, глобальные стили — в `styles.scss`.
-2. `app.spec.ts` приведён к zoneless-реальности: `provideRouter([])`, проверка создания и наличия `<router-outlet>`; `npm test -- --watch=false` — 2/2 passed.
+### 5.1. Сделано
+
+1. Сборка зелёная: Material 22 без `@angular/animations`; prebuilt `indigo-pink`, Roboto + Material Icons, глобальные стили.
+2. `app.spec.ts` — zoneless-реальность; `npm test -- --watch=false` — 2/2 passed.
 3. Мёртвые extension-less файлы `test.run.*` / `test.result.*` удалены.
-4. Пагинация унифицирована:
-   - `core/models/page-response.model.ts` → `PageResponse<T> { content, page, size, totalElements, totalPages }` (repo/exec, `/test-runs`).
-   - `core/models/page.model.ts` → `SpringPage<T> { content, totalElements, totalPages, number, size, first, last }` (`/test-results`, `/users`).
-   - `projects.reducer` пишет `page: page.page`, обновляет `totalElements` на create/delete.
-   - `TestRunService`/`TestResultService` используют `environment.apiUrl`.
-5. `testRuns` store перенесён из root в route-level `provideState`; root store пустой. `test-results` — аналогично.
-6. Фича `test-results` достроена: reducer/effects/selectors/routes/list + `test-result-form-dialog`; маршрут `/test-results?testRunId=...` включён; кнопки create/edit/delete показываются только при `IN_PROGRESS` (статус грузится через `TestRunService.getById`), при других статусах — read-only.
+4. Пагинация унифицирована: `PageResponse<T>` (`page`-стиль) и `SpringPage<T>` (`number`-стиль); `projects.reducer` пишет `page: page.page`; сервисы используют `environment.apiUrl`.
+5. Сторы `testRuns` и `testResults` — route-level `provideState`; root store пустой.
+6. Фича `test-results` достроена (reducer/effects/selectors/routes/list + диалог); кнопки только при `IN_PROGRESS`.
 7. `project-list` — убран неиспользуемый импорт `projectsAdapter`.
+8. **E2E пройден вручную:** Projects → TestRuns (start) → TestResults (create/edit/delete) → complete → read-only → запись `TestRunFinished` в `test_repository.audit_log`.
+9. **Волна 0 (Конспект 6) выполнена:** `ProjectShellComponent`, вложенные маршруты `/projects/:projectId/{overview,settings,runs,runs/new,runs/:runId,runs/:runId/edit,runs/:runId/results}`, `projectContextGuard` (+ `projectEditGuard`), плоские `/test-runs` и `/test-results` удалены.
+10. `CurrentUserService` + `environment.devUserId`; payload'ы (`ownerId`, `createdById`, `executedById`) собираются в `core/api/*.service.ts`; UUID-поля убраны из форм.
+11. `ProjectContextStore` (signals): capabilities + `canWrite()` по `ACTIVE`; membership — заглушка «MANAGER» (`setProject`), шаблоны используют только `can*()`.
+12. Сайдбар: Projects + Administration (Users disabled); страницы `/forbidden`, `/not-found`; интерсептор: 403 → `/forbidden`, 403/404 проекта отдаются guard'у.
+13. **Волна 0 протестирована пользователем вручную (28.11.2026) — успешно:** project-centric IA, deep links, шапка shell'а, полный цикл прогона, `ARCHIVED` → read-only, создание без UUID в формах.
 
 ### 5.2. Что осталось / известно
 
-- Нет фичи `Users` — `ownerId` / `createdById` / `executedById` по-прежнему вводятся UUID-строками.
-- Effects: `projects`/`test-results` — функциональные, `test-runs` — класс `@Injectable()` (работает; можно унифицировать позже).
-- `npm run build` выдаёт warning по budget initial (741 kB > 500 kB) — не ошибка; при необходимости поднять budget в `angular.json`.
-- E2E ещё не прогонялся (нужен живой backend + Gateway).
+- Нет фич `Users`, `ProjectMembers`, `TestSuites`, `TestCases`, `BugReports`.
+- `testCaseId` в форме результата по-прежнему вводится UUID-строкой (волна 2).
+- `Settings` не управляет участниками (Members — волна 1, блокер Б-1).
+- Нет авторизации (JWT) — `CurrentUserService` и capabilities пока заглушки.
+- **`environment.devUserId` должен быть реальным UUID из `users`:** бэкенд валидирует `createdById` прогона и `executedById` результата (`USER_NOT_FOUND`). Для проекта не критично — `ownerId` не валидируется (Б-5).
+- Effects: `projects`/`test-results` — функциональные, `test-runs` — класс `@Injectable()` (унифицировать позже).
+- `npm run build`: warning по budget initial (743 kB > 500 kB) — не ошибка.
+- UI-тексты местами на английском; подтверждения через `confirm()`.
 
 ## 6. Правила, которые соблюдаем
 
@@ -89,9 +120,14 @@ docs/v1/, docs/v2/      — v2 актуальны (сжатая версия v1)
 - UUID — `string`, даты — ISO-8601 строки (не `Date`).
 - NgRx: actions через `createActionGroup`, entity adapter, feature-store в route-level `providers`.
 - Ошибки показывает интерсептор; специфичная реакция — по `err.error.code`.
-- Иммутабельные поля не отправляются в update: `ownerId` (Project), `projectId`/`createdById` (TestRun), `testRunId`/`testCaseId` (TestResult).
+- Иммутабельные поля не отправляются в update: `ownerId`, `projectId`, `createdById`, `testRunId`, `testCaseId`.
+- **Project-centric IA:** проектные сущности живут под `/projects/:projectId/**`; глобальных списков прогонов/результатов нет. Сквозные id — только из URL.
+- **Права — только через `ProjectContextStore.can*()`**. Сравнение ролей в шаблонах запрещено. Права (`can*`) и доменное состояние (`run.status`) — разные условия.
+- **Идентификаторы пользователя** (`ownerId`, `createdById`, `executedById`, `reporterId`) берутся из `CurrentUserService`, не из формы. Сборка payload — в `core/api/*.service.ts`.
+- Ввод UUID пользователя/кейса — только через пикеры, ограниченные контекстом проекта.
+- Клиентская фильтрация «только мои проекты» как замена серверу запрещена (security theater).
 
-**Backend (не менять без явной просьбы)**
+**Backend (правки — только по согласованию)**
 - `ErrorCode` — единый источник кодов; новые коды сначала в enum.
 - Entity плоские, связи — скалярный `UUID`, без `@ManyToOne`.
 - `OffsetDateTime`, `ddl-auto: validate`, схему меняет только Flyway.
@@ -108,11 +144,12 @@ $env:PATH = "C:\Users\Kirill\AppData\Roaming\fnm\node-versions\v24.22.3\installa
 ```powershell
 # фронт (workdir = tms-frontend)
 npm run build          # проверка компиляции
+npm test -- --watch=false
 npm start              # http://localhost:4200 (нужен живой Gateway)
 
 # бэкенд
 docker compose up -d
-mvn -q clean install                      # все модули
+mvn -q clean install
 curl -s http://localhost:8080/api/repository/actuator/health
 curl -s http://localhost:8080/api/execution/actuator/health
 ```
@@ -121,15 +158,45 @@ curl -s http://localhost:8080/api/execution/actuator/health
 
 ## 8. Известные «на потом»
 
-- Testcontainers IT написаны, но скипаются: Docker Desktop 4.99 vs Testcontainers 1.20.4 (лечится обновлением до 1.21.x). Не блокирует фронт.
+- Testcontainers IT скипаются: Docker Desktop 4.99 vs Testcontainers 1.20.4 (лечится обновлением до 1.21.x). Не блокирует фронт.
 - `JAVA_TOOL_OPTIONS=-Dfile.encoding=IBM866` в env — портит кириллицу в логах Maven.
-- Roadmap после фронта: JWT в Gateway + `@PreAuthorize`, затем Micrometer/Prometheus/Grafana/Tracing.
+- Авторизация: **Gateway + Spring Security + JWT**; `ADMIN` вне MVP; затем Micrometer/Prometheus/Grafana/Tracing.
+- budget initial в `angular.json`; унификация effects на функциональные.
 
-## 9. Ближайший план работ (фронт)
+## 9. План работ (фронт, волны)
 
-Сделано: сборка, тема, тесты, удаление мёртвых файлов, унификация пагинации, `test-results`, route-level сторы.
+| Волна | Содержание | Бэкенд |
+|---|---|---|
+| **0** | **выполнено и протестировано:** Project shell, вложенные маршруты, перенос Projects/TestRuns/TestResults, `CurrentUserService`, `ProjectContextStore` + capabilities-заглушка, `/forbidden`, `/not-found`, сайдбар | не нужен |
+| 1 | `Users` (Administration) + `ProjectMembers` + `UserPicker`; удаление UUID-полей | Б-1 (блокер), Б-2, Б-3 |
+| 2 | `TestSuites` (дерево) + `TestCases` + `TestCasePicker` | Б-4 (желательно) |
+| 3 | `BugReports` + «failed result → bug», фильтры/сортировка, URL-состояние | не нужен |
+| 4 | Статистика прогона, UX-полировка, budget | не нужен |
+| 5 | Авторизация: login, JWT-интерсептор, guards, реальные capabilities | Spring Security + JWT |
 
-Осталось:
-1. E2E-проверка: Projects → TestRuns (start) → TestResults (create/edit/delete) → complete → `audit_log` в БД.
-2. (опц.) Фича `Users` + `mat-select` вместо UUID-полей.
-3. (опц.) Унифицировать effects `test-runs` на функциональные; поднять budget в `angular.json`.
+Волна 0 обязательна первой: перенос маршрутов после постройки четырёх фич — самая дорогая переделка. **Следующая — волна 1; стартовать можно только после согласования Б-1/Б-2/Б-3.**
+
+## 10. Гэпы бэкенда (каждый — отдельный запрос на согласование)
+
+| ID | Гэп | Приоритет |
+|---|---|---|
+| Б-1 | `ProjectMemberService.list` игнорирует `projectId`/`userId` → `findAll(pageable)` | высокий (блокер волны 1) |
+| Б-2 | `GET /users` без `search`/`role`/`active`, сырой `Page` | высокий |
+| Б-3 | `ProjectMemberResponse` без username/email, нет batch-lookup | средний |
+| Б-4 | `GET /test-cases` без `projectId` (только `suiteId`) | средний |
+| Б-5 | `ProjectService.create` не валидирует `ownerId`, не добавляет создателя в участники | высокий (к волне 5) |
+| Б-6 | `TestResultService.create` не проверяет принадлежность кейса проекту прогона | средний |
+| Б-7 | `BugReport` не проверяет, что `assigneeId` — участник проекта | низкий |
+| Б-8 | `GET /projects` не фильтруется по членству, нет 403 | к волне 5 |
+| Б-9 | `/users` и `/test-results` — сырой `Page` вместо `PageResponse` | низкий |
+| Б-10 | Нет API `audit_log` (таблица пишется) | низкий |
+| Б-11 | `ARCHIVED` проект не блокирует write на сервере | средний |
+
+## 11. Швы под авторизацию (кратко; детали — Конспект 6)
+
+1. **Project shell + `projectContextGuard`** — после enforcement код не меняется: 403/404 приходят с сервера.
+2. **`CurrentUserService`** — сейчас `environment.devUserId`, позже claims JWT; интерфейс стабилен.
+3. **`ProjectContextStore`** — единственное место правил: `isOwner`, `role`, `isMember`, `can*()`. Заглушка → реальные вычисления.
+4. **`ProjectMember` как фича** — данные, на которых стоит авторизация.
+
+Плюс: JWT-интерсептор, `authGuard`, 401 → login, payload без `createdById`/`executedById`/`reporterId`.

@@ -34,3 +34,9 @@ export interface TestRunUpdateRequest {
   environment?: string | null;
   buildVersion?: string | null;
 }
+
+/**
+ * Ввод формы создания: `projectId` берётся из URL, `createdById` — из
+ * `CurrentUserService`. Оба подставляет `TestRunService`.
+ */
+export type TestRunCreateInput = Omit<TestRunCreateRequest, 'projectId' | 'createdById'>;

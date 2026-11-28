@@ -4,9 +4,13 @@ import { provideEffects } from '@ngrx/effects';
 import { testResultsReducer } from './store/test-result.reducer';
 import { testResultEffects } from './store/test-result.effects';
 
+/**
+ * Результаты живут только внутри прогона: `/projects/:projectId/runs/:runId/results`.
+ * Глобального экрана результатов нет.
+ */
 export const TEST_RESULTS_ROUTES: Routes = [
   {
-    path: '',
+    path: ':runId/results',
     providers: [
       provideState({ name: 'testResults', reducer: testResultsReducer }),
       provideEffects(testResultEffects),
