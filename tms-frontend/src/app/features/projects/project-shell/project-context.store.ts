@@ -1,5 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import { CurrentUserService } from '../../../core/auth/current-user.service';
+import { ProjectMemberService } from '../../../core/api/project-member.service';
 import { Project } from '../../../core/models/project.model';
 import { ProjectMember, ProjectRole } from '../../../core/models/project-member.model';
 
@@ -9,13 +11,14 @@ import { ProjectMember, ProjectRole } from '../../../core/models/project-member.
  * Единственное место, где живут правила доступа. Шаблоны спрашивают только
  * `can*()` и никогда не сравнивают роли самостоятельно.
  *
- * Волна 0: `myMembership` — заглушка «текущий пользователь = MANAGER проекта».
- * Волна 5: меняется только заполнение `myMembership` (ответ сервера/claims),
- * сами computed-сигналы и шаблоны остаются прежними.
+ * Волна 1: `myMembership` заполняется реальным `GET /project-members/{projectId}/{userId}`.
+ * Волна 5: меняется только источник `myMembership` (claims JWT), сами
+ * computed-сигналы и шаблоны остаются прежними.
  */
 @Injectable()
 export class ProjectContextStore {
   private readonly currentUser = inject(CurrentUserService);
+  private readonly memberApi = inject(ProjectMemberService);
 
   private readonly _project = signal<Project | null>(null);
   private readonly _myMembership = signal<ProjectMember | null>(null);
@@ -38,6 +41,9 @@ export class ProjectContextStore {
   // --- capabilities -------------------------------------------------------
 
   readonly canViewProject = computed(() => this.isMember());
+  /** Просмотр списка участников доступен любому участнику проекта. */
+  readonly canViewMembers = computed(() => this.isMember());
+  /** Добавить/сменить роль/удалить — только owner или MANAGER проекта. */
   readonly canManageMembers = computed(() => this.isOwner() || this.role() === 'MANAGER');
   readonly canEditProject = computed(() => this.isOwner() || this.role() === 'MANAGER');
   readonly canManageRepository = computed(() => this.isMember());
@@ -48,15 +54,29 @@ export class ProjectContextStore {
   /** Архивный проект — read-only: write-операции требуют `ACTIVE`. */
   readonly canWrite = computed(() => this._project()?.status === 'ACTIVE');
 
+  /**
+   * Сохраняет проект. Membership НЕ заполняется — его подгружает
+   * `loadMembership` отдельным запросом (см. guard).
+   */
   setProject(project: Project): void {
     this._project.set(project);
+  }
 
-    // TODO(волна 1): заменить на GET /project-members/{projectId}/{currentUserId}.
-    this._myMembership.set({
-      projectId: project.id,
-      userId: this.currentUser.userId(),
-      roleInProject: 'MANAGER',
-    });
+  /**
+   * Загружает членство текущего пользователя в проекте.
+   * 404 (owner без записи в `project_members` — Б-5) глотается: membership = null.
+   * Ошибку не блокирует навигацию.
+   */
+  async loadMembership(projectId: string): Promise<void> {
+    try {
+      const m = await firstValueFrom(
+        this.memberApi.get(projectId, this.currentUser.userId()),
+      );
+      this._myMembership.set(m);
+    } catch {
+      // 404 — пользователь не участник (или owner без записи, Б-5).
+      this._myMembership.set(null);
+    }
   }
 
   reset(): void {

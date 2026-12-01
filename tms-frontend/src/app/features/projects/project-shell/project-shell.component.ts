@@ -31,6 +31,12 @@ import { ProjectContextStore } from './project-context.store';
             <mat-icon>play_circle</mat-icon>
             Runs
           </a>
+          @if (canViewMembers()) {
+            <a mat-button routerLink="members" routerLinkActive="active">
+              <mat-icon>group</mat-icon>
+              Members
+            </a>
+          }
           @if (canEditProject()) {
             <a mat-button routerLink="settings" routerLinkActive="active">
               <mat-icon>settings</mat-icon>
@@ -92,4 +98,5 @@ export class ProjectShellComponent {
 
   readonly project = this.context.project;
   readonly canEditProject = this.context.canEditProject;
+  readonly canViewMembers = this.context.canViewMembers;
 }

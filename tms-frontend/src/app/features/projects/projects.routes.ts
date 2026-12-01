@@ -4,7 +4,7 @@ import { provideEffects } from '@ngrx/effects';
 import { projectsReducer } from './store/projects.reducer';
 import { projectsEffects } from './store/projects.effects';
 import { ProjectContextStore } from './project-shell/project-context.store';
-import { projectContextGuard, projectEditGuard } from './project-shell/project-context.guard';
+import { projectContextGuard, projectEditGuard, projectMembersGuard } from './project-shell/project-context.guard';
 
 /**
  * Сегмент `projects/:projectId` объявляется здесь один раз — проектные фичи
@@ -46,6 +46,13 @@ export const PROJECTS_ROUTES: Routes = [
             canActivate: [projectEditGuard],
             loadComponent: () =>
               import('./pages/project-settings.component').then(m => m.ProjectSettingsComponent),
+          },
+          {
+            path: 'members',
+            canActivate: [projectMembersGuard],
+            loadChildren: () =>
+              import('../project-members/project-members.routes')
+                .then(m => m.PROJECT_MEMBERS_ROUTES),
           },
           {
             path: 'runs',

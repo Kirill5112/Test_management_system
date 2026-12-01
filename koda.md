@@ -57,7 +57,7 @@ docs/v1/, docs/v2/      — v2 актуальны (6 конспектов)
 | `/projects` | `status` | по членству не фильтруется (Б-8) |
 | `/test-suites` | `projectId`, `parentSuiteId` | ок |
 | `/test-cases` | `suiteId` | `projectId` нет (Б-4) |
-| `/project-members` | `projectId`, `userId` | **игнорируются, отдаётся `findAll`** (Б-1) |
+| `/project-members` | `projectId`, `userId` | **работает (Б-1 закрыт 01.12.2026):** derived-запросы по `id.projectId`/`id.userId` |
 | `/test-runs` | `projectId`, `status` | ок |
 | `/test-results` | `testRunId` (обязателен), `status` | ок |
 | `/bug-reports` | `projectId`, `status`, `severity`, `assigneeId`, `reporterId` | ок |
@@ -97,17 +97,18 @@ docs/v1/, docs/v2/      — v2 актуальны (6 конспектов)
 8. **E2E пройден вручную:** Projects → TestRuns (start) → TestResults (create/edit/delete) → complete → read-only → запись `TestRunFinished` в `test_repository.audit_log`.
 9. **Волна 0 (Конспект 6) выполнена:** `ProjectShellComponent`, вложенные маршруты `/projects/:projectId/{overview,settings,runs,runs/new,runs/:runId,runs/:runId/edit,runs/:runId/results}`, `projectContextGuard` (+ `projectEditGuard`), плоские `/test-runs` и `/test-results` удалены.
 10. `CurrentUserService` + `environment.devUserId`; payload'ы (`ownerId`, `createdById`, `executedById`) собираются в `core/api/*.service.ts`; UUID-поля убраны из форм.
-11. `ProjectContextStore` (signals): capabilities + `canWrite()` по `ACTIVE`; membership — заглушка «MANAGER» (`setProject`), шаблоны используют только `can*()`.
+11. `ProjectContextStore` (signals): capabilities + `canWrite()` по `ACTIVE`; **membership — реальный** `GET /project-members/{projectId}/{userId}` через `loadMembership()` из guard'а (волна 1), шаблоны используют только `can*()`.
 12. Сайдбар: Projects + Administration (Users disabled); страницы `/forbidden`, `/not-found`; интерсептор: 403 → `/forbidden`, 403/404 проекта отдаются guard'у.
 13. **Волна 0 протестирована пользователем вручную (28.11.2026) — успешно:** project-centric IA, deep links, шапка shell'а, полный цикл прогона, `ARCHIVED` → read-only, создание без UUID в формах.
+14. **Волна 1 реализована (01.12.2026, ждёт ручного E2E):** фича `users` (`/administration/users`: список/форма/диалог смены пароля, SpringPage, деактивация = `active:false` без удаления); фича `project-members` (`/projects/:projectId/members`: составной ключ `${projectId}:${userId}`, просмотр для любого участника (`canViewMembers`), добавление/роль/удаление — только `canManageMembers`, owner без кнопки удаления, обход Б-3 через `UserService.getById` + кэш); `UserPickerComponent` (shared/pickers, CVA, `excludedUserIds`, size:100 + локальный фильтр, TODO Б-2); `projectMembersGuard`; заглушка MANAGER убрана; тихий 404 membership в интерсепторе; Users включён в сайдбар.
 
 ### 5.2. Что осталось / известно
 
-- Нет фич `Users`, `ProjectMembers`, `TestSuites`, `TestCases`, `BugReports`.
+- Нет фич `TestSuites`, `TestCases`, `BugReports` (волны 2–3).
 - `testCaseId` в форме результата по-прежнему вводится UUID-строкой (волна 2).
-- `Settings` не управляет участниками (Members — волна 1, блокер Б-1).
-- Нет авторизации (JWT) — `CurrentUserService` и capabilities пока заглушки.
-- **`environment.devUserId` должен быть реальным UUID из `users`:** бэкенд валидирует `createdById` прогона и `executedById` результата (`USER_NOT_FOUND`). Для проекта не критично — `ownerId` не валидируется (Б-5).
+- `Settings` по-прежнему не управляет участниками — для этого есть отдельный экран `Members` (волна 1).
+- Нет авторизации (JWT) — `CurrentUserService` пока заглушка (`devUserId`); capabilities `ProjectContextStore` считаются реально из membership + owner.
+- **`environment.devUserId` должен быть реальным UUID из `users`:** бэкенд валидирует `createdById` прогона и `executedById` результата (`USER_NOT_FOUND`). Для проекта не критично — `ownerId` не валидируется (Б-5). Capabilities membership теперь вычисляется реально (волна 1).
 - Effects: `projects`/`test-results` — функциональные, `test-runs` — класс `@Injectable()` (унифицировать позже).
 - `npm run build`: warning по budget initial (743 kB > 500 kB) — не ошибка.
 - UI-тексты местами на английском; подтверждения через `confirm()`.
@@ -168,7 +169,7 @@ curl -s http://localhost:8080/api/execution/actuator/health
 | Волна | Содержание | Бэкенд |
 |---|---|---|
 | **0** | **выполнено и протестировано:** Project shell, вложенные маршруты, перенос Projects/TestRuns/TestResults, `CurrentUserService`, `ProjectContextStore` + capabilities-заглушка, `/forbidden`, `/not-found`, сайдбар | не нужен |
-| 1 | `Users` (Administration) + `ProjectMembers` + `UserPicker`; удаление UUID-полей | Б-1 (блокер), Б-2, Б-3 |
+| **1** | **реализовано (01.12.2026):** `Users` (Administration) + `ProjectMembers` + `UserPicker`; реальный membership в `ProjectContextStore`. Ждёт ручного E2E | Б-1 закрыт; обходы Б-2/Б-3 |
 | 2 | `TestSuites` (дерево) + `TestCases` + `TestCasePicker` | Б-4 (желательно) |
 | 3 | `BugReports` + «failed result → bug», фильтры/сортировка, URL-состояние | не нужен |
 | 4 | Статистика прогона, UX-полировка, budget | не нужен |
@@ -180,7 +181,7 @@ curl -s http://localhost:8080/api/execution/actuator/health
 
 | ID | Гэп | Приоритет |
 |---|---|---|
-| Б-1 | `ProjectMemberService.list` игнорирует `projectId`/`userId` → `findAll(pageable)` | высокий (блокер волны 1) |
+| Б-1 | `ProjectMemberService.list` игнорирует `projectId`/`userId` → `findAll(pageable)` | **закрыт 01.12.2026** |
 | Б-2 | `GET /users` без `search`/`role`/`active`, сырой `Page` | высокий |
 | Б-3 | `ProjectMemberResponse` без username/email, нет batch-lookup | средний |
 | Б-4 | `GET /test-cases` без `projectId` (только `suiteId`) | средний |

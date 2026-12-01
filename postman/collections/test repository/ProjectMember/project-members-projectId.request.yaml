@@ -1,0 +1,14 @@
+$kind: http-request
+name: project-members?projectId
+url: "{{gateway}}/api/repository/project-members?projectId={{projectId}}&size=50"
+method: GET
+queryParams:
+  - key: projectId
+    value: "{{projectId}}"
+    disabled: false
+    description: ""
+  - key: size
+    value: "50"
+    disabled: false
+    description: ""
+order: 5000

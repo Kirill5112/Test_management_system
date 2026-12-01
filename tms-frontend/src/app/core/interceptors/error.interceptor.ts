@@ -8,6 +8,12 @@ import { ErrorResponse } from '../models/error-response.model';
 /** `GET /projects/{id}` грузит `projectContextGuard` — он сам вернёт UrlTree. */
 const PROJECT_DETAIL_URL = /\/repository\/projects\/[0-9a-fA-F-]{36}$/;
 
+/**
+ * `GET /project-members/{projectId}/{userId}` вызывает `ProjectContextStore.loadMembership`.
+ * 404 здесь ожидаем (owner без записи в participants — Б-5), snackbar не нужен.
+ */
+const MEMBERSHIP_DETAIL_URL = /\/repository\/project-members\/[0-9a-fA-F-]{36}\/[0-9a-fA-F-]{36}$/;
+
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const snackBar = inject(MatSnackBar);
   const router = inject(Router);
@@ -21,6 +27,15 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         req.method === 'GET' &&
         PROJECT_DETAIL_URL.test(req.url) &&
         (err.status === 403 || err.status === 404)
+      ) {
+        return throwError(() => err);
+      }
+
+      // 404 собственного членства штатен до Б-5 — молча пробрасываем guard'у.
+      if (
+        req.method === 'GET' &&
+        MEMBERSHIP_DETAIL_URL.test(req.url) &&
+        err.status === 404
       ) {
         return throwError(() => err);
       }

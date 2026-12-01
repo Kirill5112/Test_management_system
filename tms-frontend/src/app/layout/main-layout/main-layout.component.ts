@@ -25,11 +25,9 @@ import { MatIconModule } from '@angular/material/icon';
 
         <div class="nav-section">Administration</div>
         <mat-nav-list>
-          <!-- Users появятся в волне 1 (нужен гэп Б-1/Б-2 на бэкенде). -->
-          <a mat-list-item class="disabled" aria-disabled="true">
+          <a mat-list-item routerLink="/administration/users" routerLinkActive="active">
             <mat-icon matListItemIcon>people</mat-icon>
             <span matListItemTitle>Users</span>
-            <span matListItemMeta class="soon">soon</span>
           </a>
         </mat-nav-list>
       </mat-sidenav>

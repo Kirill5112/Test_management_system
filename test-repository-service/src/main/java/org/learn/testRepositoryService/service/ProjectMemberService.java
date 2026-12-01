@@ -63,11 +63,17 @@ public class ProjectMemberService {
     @Transactional(readOnly = true)
     public PageResponse<ProjectMemberResponse> list(UUID projectId, UUID userId,
                                                     Pageable pageable) {
-        // базовая версия — фильтрация на уровне сервиса через findAll(pageable)
-        // TODO: заменить на Specification, если понадобится комбинировать projectId + userId
-        Page<ProjectMemberResponse> page = memberRepository.findAll(pageable)
-                .map(memberMapper::toResponse);
-        return PageResponse.of(page);
+        Page<ProjectMember> page;
+        if (projectId != null && userId != null) {
+            page = memberRepository.findAllByIdProjectIdAndIdUserId(projectId, userId, pageable);
+        } else if (projectId != null) {
+            page = memberRepository.findAllByIdProjectId(projectId, pageable);
+        } else if (userId != null) {
+            page = memberRepository.findAllByIdUserId(userId, pageable);
+        } else {
+            page = memberRepository.findAll(pageable);
+        }
+        return PageResponse.of(page.map(memberMapper::toResponse));
     }
 
     public ProjectMemberResponse update(UUID projectId, UUID userId,

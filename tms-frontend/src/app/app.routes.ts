@@ -13,6 +13,11 @@ export const routes: Routes = [
           import('./features/projects/projects.routes').then(m => m.PROJECTS_ROUTES),
       },
       {
+        path: 'administration',
+        loadChildren: () =>
+          import('./features/users/users.routes').then(m => m.USERS_ROUTES),
+      },
+      {
         path: 'forbidden',
         loadComponent: () =>
           import('./core/pages/forbidden.component').then(m => m.ForbiddenComponent),
