@@ -5,4 +5,4 @@ scripts:
   - type: afterResponse
     code: pm.collectionVariables.set("projectId", pm.response.json().id);
     language: text/javascript
-order: 3000
+order: 4000

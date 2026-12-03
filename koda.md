@@ -1,6 +1,6 @@
 # koda.md — рабочая память по проекту TMS
 
-> Личные заметки ассистента: карта репозитория, фактическое состояние кода, расхождения с `docs/v2`, известные баги фронта, команды. Источник истины по требованиям — `docs/v2/*.md` (**6 конспектов**; Конспект 6 — дизайн фронта: project-centric IA, доступ по участникам проекта, четыре шва под авторизацию). Здесь — то, что проверено в коде.
+> Личные заметки ассистента: карта репозитория, фактическое состояние кода, расхождения с `docs/v2`, известные баги фронта, команды. Источник истины по требованиям — `docs/v2/*.md` (**9 конспектов**; Конспект 6 — дизайн фронта: project-centric IA, доступ по участникам проекта, четыре шва под авторизацию; 7/8/9 — итоги волн 0/1/2). Здесь — то, что проверено в коде.
 
 ## 1. Что это за проект
 
@@ -21,7 +21,7 @@ test-repository-service — :8081, схема test_repository, пакет org.le
 test-execution-service  — :8082, схема test_execution, пакет org.learn.testExecutionService.*
 tms-frontend/           — Angular 22, отдельный npm-проект (НЕ maven-модуль)
 docker-compose.yml      — Postgres 18 (:5432), Kafka (:9092), Kafka UI (:8090)
-docs/v1/, docs/v2/      — v2 актуальны (6 конспектов)
+docs/v1/, docs/v2/      — v2 актуальны (9 конспектов)
 ```
 
 **Бэкенд рабочий.** Небольшие правки допускаются, но **только после согласования с пользователем** (список — §10). Основная работа — Angular-фронт.
@@ -38,6 +38,7 @@ docs/v1/, docs/v2/      — v2 актуальны (6 конспектов)
 | Angular Material theme `indigo-pink` подключена | prebuilt `indigo-pink.css` в `angular.json`; `styles.scss` — глобальные стили |
 | фронт: плоские `/test-runs`, `/test-results?testRunId=` | **волна 0 выполнена:** `/projects/:projectId/runs`, `/projects/:projectId/runs/:runId/results` |
 | пользователь определяется авторизацией | заглушка `environment.devUserId` + `CurrentUserService` (волна 0) |
+| фронт: `test-suites/suites.routes.ts`, `test-cases/cases.routes.ts` | `test-suites/test-suites.routes.ts`, сторы — на pathless-родителе в `projects.routes.ts` (не внутри фичи) |
 
 ## 4. Фактический API-контракт (проверено в контроллерах)
 
@@ -55,15 +56,15 @@ docs/v1/, docs/v2/      — v2 актуальны (6 конспектов)
 | Endpoint | Фильтры | Примечание |
 |---|---|---|
 | `/projects` | `status` | по членству не фильтруется (Б-8) |
-| `/test-suites` | `projectId`, `parentSuiteId` | ок |
-| `/test-cases` | `suiteId` | `projectId` нет (Б-4) |
+| `/test-suites` | `projectId`, `parentSuiteId` | **работает (Б-12 закрыт 03.12.2026):** derived-запросы |
+| `/test-cases` | `projectId`, `suiteId` | **работает (Б-4/Б-13 закрыты 03.12.2026):** приоритет у `projectId`; фронт не слать оба сразу |
 | `/project-members` | `projectId`, `userId` | **работает (Б-1 закрыт 01.12.2026):** derived-запросы по `id.projectId`/`id.userId` |
 | `/test-runs` | `projectId`, `status` | ок |
 | `/test-results` | `testRunId` (обязателен), `status` | ок |
 | `/bug-reports` | `projectId`, `status`, `severity`, `assigneeId`, `reporterId` | ок |
 | `/users` | — | нет `search`/`role`/`active` (Б-2) |
 
-**`ErrorResponse`** (`NON_NULL`): `{ timestamp, status, error, code, message, path, details }`. `code` — из `ErrorCode` (16 значений: `*_NOT_FOUND`, `PROJECT_KEY_EXISTS`, `USERNAME_ALREADY_EXISTS`, `EMAIL_ALREADY_EXISTS`, `TEST_RESULT_ALREADY_EXISTS`, `TEST_RUN_INVALID_STATE`, `REPOSITORY_UNAVAILABLE`, `PROJECT_MEMBER_ALREADY_EXISTS`, `TEST_SUITE_INVALID_PARENT`).
+**`ErrorResponse`** (`NON_NULL`): `{ timestamp, status, error, code, message, path, details }`. `code` — из `ErrorCode` (17 значений: `*_NOT_FOUND`, `PROJECT_KEY_EXISTS`, `USERNAME_ALREADY_EXISTS`, `EMAIL_ALREADY_EXISTS`, `TEST_RESULT_ALREADY_EXISTS`, `TEST_RUN_INVALID_STATE`, `REPOSITORY_UNAVAILABLE`, `PROJECT_MEMBER_ALREADY_EXISTS`, `TEST_SUITE_INVALID_PARENT`, `TEST_CASE_INVALID_SUITE`).
 
 **DTO, важные для фронта:**
 - `TestRunResponse`: `id, projectId, name, description, status, environment, buildVersion, startedAt, finishedAt, createdById, createdAt, updatedAt`.
@@ -72,8 +73,8 @@ docs/v1/, docs/v2/      — v2 актуальны (6 конспектов)
 - `TestResultCreateRequest`: `testRunId, testCaseId, status, comment, actualResult, durationMs, executedById`. Update — то же без `testRunId/testCaseId`.
 - `ProjectResponse`: `id, key, name, description, ownerId, status, createdAt, updatedAt`.
 - `ProjectMemberResponse`: `projectId, userId, roleInProject` (**без username/email** → Б-3). Ключ составной, не `id`.
-- `TestSuiteResponse`: `id, projectId, parentSuiteId, name, description, position, createdAt, updatedAt`.
-- `TestCaseResponse`: `id, suiteId, title, description, preconditions, steps[], expectedResult, priority, type, status, createdById, createdAt, updatedAt`.
+- `TestSuiteResponse`: `id, projectId, parentSuiteId, name, description, position, createdAt, updatedAt`. `TestSuiteUpdateRequest` — без `projectId`.
+- `TestCaseResponse`: `id, suiteId, title, description, preconditions, steps[], expectedResult, priority, type, status, createdById, createdAt, updatedAt`. `TestCaseUpdateRequest` — без `suiteId`/`createdById`; перемещение — `TestCaseMoveRequest {suiteId}` → `PATCH /test-cases/{id}/suite` (`400 TEST_CASE_INVALID_SUITE` — чужой проект).
 - `BugReportResponse`: `id, testResultId, projectId, title, description, status, severity, priority, assigneeId, reporterId, resolvedAt, createdAt, updatedAt`.
 - `BugReportCreateRequest`: `testResultId?, projectId, title, description, severity, priority, assigneeId?, reporterId`.
 - `UserResponse`: `id, username, email, firstName, lastName, role, active, createdAt, updatedAt` (без `passwordHash`).
@@ -100,18 +101,19 @@ docs/v1/, docs/v2/      — v2 актуальны (6 конспектов)
 11. `ProjectContextStore` (signals): capabilities + `canWrite()` по `ACTIVE`; **membership — реальный** `GET /project-members/{projectId}/{userId}` через `loadMembership()` из guard'а (волна 1), шаблоны используют только `can*()`.
 12. Сайдбар: Projects + Administration (Users disabled); страницы `/forbidden`, `/not-found`; интерсептор: 403 → `/forbidden`, 403/404 проекта отдаются guard'у.
 13. **Волна 0 протестирована пользователем вручную (28.11.2026) — успешно:** project-centric IA, deep links, шапка shell'а, полный цикл прогона, `ARCHIVED` → read-only, создание без UUID в формах.
-14. **Волна 1 реализована (01.12.2026, ждёт ручного E2E):** фича `users` (`/administration/users`: список/форма/диалог смены пароля, SpringPage, деактивация = `active:false` без удаления); фича `project-members` (`/projects/:projectId/members`: составной ключ `${projectId}:${userId}`, просмотр для любого участника (`canViewMembers`), добавление/роль/удаление — только `canManageMembers`, owner без кнопки удаления, обход Б-3 через `UserService.getById` + кэш); `UserPickerComponent` (shared/pickers, CVA, `excludedUserIds`, size:100 + локальный фильтр, TODO Б-2); `projectMembersGuard`; заглушка MANAGER убрана; тихий 404 membership в интерсепторе; Users включён в сайдбар.
+14. **Волна 1 реализована (01.12.2026):** фича `users` (`/administration/users`: список/форма/диалог смены пароля, SpringPage, деактивация = `active:false` без удаления); фича `project-members` (`/projects/:projectId/members`: составной ключ `${projectId}:${userId}`, просмотр для любого участника (`canViewMembers`), добавление/роль/удаление — только `canManageMembers`, owner без кнопки удаления, обход Б-3 через `UserService.getById` + кэш); `UserPickerComponent` (shared/pickers, CVA, `excludedUserIds`, size:100 + локальный фильтр, TODO Б-2); guard просмотра `projectMembersGuard` (в волне 2 переименован в `projectViewGuard`); заглушка MANAGER убрана; тихий 404 membership в интерсепторе; Users включён в сайдбар. Экран участников и capabilities задействованы в ручном E2E волны 2.
+15. **Волна 2 (TestSuites + TestCases + TestCasePicker) реализована и протестирована (03.12.2026):** бэкенд Б-12/Б-13/Б-4/Б-14; экран `/projects/:projectId/suites` (дерево `MatTreeFlatDataSource`, создание корневых и дочерних наборов, переименование, удаление с каскадом); экраны кейсов `/projects/:projectId/cases` (список, создание, `:caseId`, `:caseId/edit`, `FormArray` шагов, перестановка значениями без `removeAt/insert`); `TestCasePickerComponent` (CVA, `projectId`, `excludedTestCaseIds`, локальный фильтр) заменён UUID-инпут в форме результата; сторы `testSuites` и `testCases` на pathless-родителе; `projectViewGuard` на всех проектных экранах; пункт Suites в shell, ссылки Suites/All cases в Overview.
 
 ### 5.2. Что осталось / известно
 
-- Нет фич `TestSuites`, `TestCases`, `BugReports` (волны 2–3).
-- `testCaseId` в форме результата по-прежнему вводится UUID-строкой (волна 2).
-- `Settings` по-прежнему не управляет участниками — для этого есть отдельный экран `Members` (волна 1).
+- Нет фичи `BugReports` (волна 3).
+- `Settings` не управляет участниками — для этого есть отдельный экран `Members` (волна 1).
 - Нет авторизации (JWT) — `CurrentUserService` пока заглушка (`devUserId`); capabilities `ProjectContextStore` считаются реально из membership + owner.
-- **`environment.devUserId` должен быть реальным UUID из `users`:** бэкенд валидирует `createdById` прогона и `executedById` результата (`USER_NOT_FOUND`). Для проекта не критично — `ownerId` не валидируется (Б-5). Capabilities membership теперь вычисляется реально (волна 1).
+- **`environment.devUserId` должен быть реальным UUID из `users`:** бэкенд валидирует `createdById` прогона и `executedById` результата (`USER_NOT_FOUND`). Для проекта не критично — `ownerId` не валидируется (Б-5). Capabilities membership вычисляется реально (волны 1–2).
 - Effects: `projects`/`test-results` — функциональные, `test-runs` — класс `@Injectable()` (унифицировать позже).
-- `npm run build`: warning по budget initial (743 kB > 500 kB) — не ошибка.
+- `npm run build`: warning по budget initial (752 kB > 500 kB) — не ошибка.
 - UI-тексты местами на английском; подтверждения через `confirm()`.
+- `steps[]` в JSONB: `order` проставляется как `index + 1` при отправке. Перестановка в UI — обмен значений через `patchValue` (без `removeAt/insert`, который ломает привязку `formControlName` в Angular 22).
 
 ## 6. Правила, которые соблюдаем
 
@@ -169,13 +171,13 @@ curl -s http://localhost:8080/api/execution/actuator/health
 | Волна | Содержание | Бэкенд |
 |---|---|---|
 | **0** | **выполнено и протестировано:** Project shell, вложенные маршруты, перенос Projects/TestRuns/TestResults, `CurrentUserService`, `ProjectContextStore` + capabilities-заглушка, `/forbidden`, `/not-found`, сайдбар | не нужен |
-| **1** | **реализовано (01.12.2026):** `Users` (Administration) + `ProjectMembers` + `UserPicker`; реальный membership в `ProjectContextStore`. Ждёт ручного E2E | Б-1 закрыт; обходы Б-2/Б-3 |
-| 2 | `TestSuites` (дерево) + `TestCases` + `TestCasePicker` | Б-4 (желательно) |
+| **1** | **выполнено и протестировано (01.12.2026):** `Users` (Administration) + `ProjectMembers` + `UserPicker`; реальный membership в `ProjectContextStore` | Б-1 закрыт; обходы Б-2/Б-3 |
+| **2** | **выполнено и протестировано (03.12.2026):** `TestSuites` (дерево) + `TestCases` (список/форма/деталь) + `TestCasePicker` (замена UUID-инпута); сторы на pathless-родителе; `projectViewGuard` | Б-12/Б-13/Б-4/Б-14 закрыты |
 | 3 | `BugReports` + «failed result → bug», фильтры/сортировка, URL-состояние | не нужен |
 | 4 | Статистика прогона, UX-полировка, budget | не нужен |
 | 5 | Авторизация: login, JWT-интерсептор, guards, реальные capabilities | Spring Security + JWT |
 
-Волна 0 обязательна первой: перенос маршрутов после постройки четырёх фич — самая дорогая переделка. **Следующая — волна 1; стартовать можно только после согласования Б-1/Б-2/Б-3.**
+Волна 0 обязательна первой: перенос маршрутов после постройки четырёх фич — самая дорогая переделка. **Следующая — волна 3 (`BugReports`); правок бэкенда не требует.**
 
 ## 10. Гэпы бэкенда (каждый — отдельный запрос на согласование)
 
@@ -184,7 +186,7 @@ curl -s http://localhost:8080/api/execution/actuator/health
 | Б-1 | `ProjectMemberService.list` игнорирует `projectId`/`userId` → `findAll(pageable)` | **закрыт 01.12.2026** |
 | Б-2 | `GET /users` без `search`/`role`/`active`, сырой `Page` | высокий |
 | Б-3 | `ProjectMemberResponse` без username/email, нет batch-lookup | средний |
-| Б-4 | `GET /test-cases` без `projectId` (только `suiteId`) | средний |
+| Б-4 | `GET /test-cases` без `projectId` (только `suiteId`) | **закрыт 03.12.2026** (JPQL `findAllByProjectId`) |
 | Б-5 | `ProjectService.create` не валидирует `ownerId`, не добавляет создателя в участники | высокий (к волне 5) |
 | Б-6 | `TestResultService.create` не проверяет принадлежность кейса проекту прогона | средний |
 | Б-7 | `BugReport` не проверяет, что `assigneeId` — участник проекта | низкий |
@@ -192,6 +194,9 @@ curl -s http://localhost:8080/api/execution/actuator/health
 | Б-9 | `/users` и `/test-results` — сырой `Page` вместо `PageResponse` | низкий |
 | Б-10 | Нет API `audit_log` (таблица пишется) | низкий |
 | Б-11 | `ARCHIVED` проект не блокирует write на сервере | средний |
+| Б-12 | `/test-suites` игнорирует `projectId`/`parentSuiteId` | **закрыт 03.12.2026** |
+| Б-13 | `/test-cases` игнорирует `suiteId` | **закрыт 03.12.2026** |
+| Б-14 | Нет перемещения кейса между наборами | **закрыт 03.12.2026** (PATCH /{id}/suite) |
 
 ## 11. Швы под авторизацию (кратко; детали — Конспект 6)
 
