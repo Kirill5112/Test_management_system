@@ -37,6 +37,16 @@ import { ProjectContextStore } from '../project-shell/project-context.store';
           <mat-icon>play_circle</mat-icon>
           Test runs
         </a>
+        @if (canViewProject()) {
+          <a mat-stroked-button routerLink="../suites">
+            <mat-icon>account_tree</mat-icon>
+            Test suites
+          </a>
+          <a mat-stroked-button routerLink="../cases">
+            <mat-icon>fact_check</mat-icon>
+            All test cases
+          </a>
+        }
         @if (canViewMembers()) {
           <a mat-stroked-button routerLink="../members">
             <mat-icon>group</mat-icon>
@@ -87,5 +97,6 @@ export class ProjectOverviewComponent {
 
   readonly project = this.context.project;
   readonly canEditProject = this.context.canEditProject;
+  readonly canViewProject = this.context.canViewProject;
   readonly canViewMembers = this.context.canViewMembers;
 }

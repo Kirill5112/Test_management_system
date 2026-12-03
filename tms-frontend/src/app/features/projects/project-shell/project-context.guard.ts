@@ -51,11 +51,11 @@ export const projectEditGuard: CanActivateFn = () => {
 };
 
 /**
- * Доступ к экрану участников: любой участник проекта может просматривать
- * список, но добавлять/удалять — только owner/MANAGER (через canManageMembers в компоненте).
+ * Доступ к проектным экранам просмотра (участники, наборы, кейсы): любой
+ * участник проекта. Write-операции дополнительно гейтятся `can*()` в шаблонах.
  */
-export const projectMembersGuard: CanActivateFn = () => {
+export const projectViewGuard: CanActivateFn = () => {
   const router = inject(Router);
   const context = inject(ProjectContextStore);
-  return context.canViewMembers() ? true : router.createUrlTree(['/forbidden']);
+  return context.canViewProject() ? true : router.createUrlTree(['/forbidden']);
 };

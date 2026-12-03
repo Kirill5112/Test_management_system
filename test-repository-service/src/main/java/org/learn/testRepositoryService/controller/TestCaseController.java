@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.learn.dto.PageResponse;
 import org.learn.testRepositoryService.dto.testcase.TestCaseCreateRequest;
+import org.learn.testRepositoryService.dto.testcase.TestCaseMoveRequest;
 import org.learn.testRepositoryService.dto.testcase.TestCaseResponse;
 import org.learn.testRepositoryService.dto.testcase.TestCaseUpdateRequest;
 import org.learn.testRepositoryService.service.TestCaseService;
@@ -35,10 +36,11 @@ public class TestCaseController {
 
     @GetMapping
     public PageResponse<TestCaseResponse> list(
+            @RequestParam(required = false) UUID projectId,
             @RequestParam(required = false) UUID suiteId,
             @PageableDefault(size = 20, sort = "createdAt",
                     direction = Sort.Direction.DESC) Pageable pageable) {
-        return testCaseService.list(suiteId, pageable);
+        return testCaseService.list(projectId, suiteId, pageable);
     }
 
     @GetMapping("/{id}")
@@ -50,6 +52,13 @@ public class TestCaseController {
     public TestCaseResponse update(@PathVariable UUID id,
                                    @Valid @RequestBody TestCaseUpdateRequest request) {
         return testCaseService.update(id, request);
+    }
+
+    /** Перемещение кейса в другой набор проекта (не полная форма — только `suiteId`). */
+    @PatchMapping("/{id}/suite")
+    public TestCaseResponse move(@PathVariable UUID id,
+                                 @Valid @RequestBody TestCaseMoveRequest request) {
+        return testCaseService.move(id, request.getSuiteId());
     }
 
     @DeleteMapping("/{id}")

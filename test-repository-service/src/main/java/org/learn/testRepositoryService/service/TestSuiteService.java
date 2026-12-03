@@ -48,9 +48,16 @@ public class TestSuiteService {
     @Transactional(readOnly = true)
     public PageResponse<TestSuiteResponse> list(UUID projectId, UUID parentSuiteId,
                                                 Pageable pageable) {
-        Page<TestSuiteResponse> page = suiteRepository.findAll(pageable)
-                .map(suiteMapper::toResponse);
-        return PageResponse.of(page);
+        Page<TestSuite> page;
+        if (projectId != null && parentSuiteId != null) {
+            page = suiteRepository.findAllByProjectIdAndParentSuiteId(
+                    projectId, parentSuiteId, pageable);
+        } else if (projectId != null) {
+            page = suiteRepository.findAllByProjectId(projectId, pageable);
+        } else {
+            page = suiteRepository.findAll(pageable);
+        }
+        return PageResponse.of(page.map(suiteMapper::toResponse));
     }
 
     public TestSuiteResponse update(UUID id, TestSuiteUpdateRequest request) {

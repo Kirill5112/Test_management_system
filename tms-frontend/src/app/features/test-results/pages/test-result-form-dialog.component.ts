@@ -13,10 +13,14 @@ import {
   TestResultStatus,
   TEST_RESULT_STATUSES,
 } from '../../../core/models/test-result.model';
+import { TestCasePickerComponent } from '../../../shared/pickers/test-case-picker/test-case-picker.component';
 import { TestResultActions } from '../store/test-result.actions';
 
 export interface TestResultDialogData {
   testRunId: string;
+  projectId: string;
+  /** Кейсы, уже добавленные в прогон (текущая страница списка) — UX-подсказка. */
+  existingTestCaseIds: string[];
   result?: TestResult;
 }
 
@@ -30,19 +34,17 @@ export interface TestResultDialogData {
     MatInputModule,
     MatButtonModule,
     MatSelectModule,
+    TestCasePickerComponent,
   ],
   template: `
     <h2 mat-dialog-title>{{ isEdit ? 'Edit test result' : 'New test result' }}</h2>
 
     <mat-dialog-content>
       <form [formGroup]="form" class="form">
-        <mat-form-field>
-          <mat-label>Test case ID (UUID)</mat-label>
-          <input matInput formControlName="testCaseId" />
-          @if (form.controls.testCaseId.hasError('required')) {
-            <mat-error>Обязательное поле</mat-error>
-          }
-        </mat-form-field>
+        <app-test-case-picker
+          formControlName="testCaseId"
+          [projectId]="data.projectId"
+          [excludedTestCaseIds]="data.existingTestCaseIds" />
 
         <mat-form-field>
           <mat-label>Status</mat-label>
@@ -109,7 +111,7 @@ export class TestResultFormDialogComponent implements OnInit {
   readonly submitting = signal(false);
 
   readonly form = this.fb.group({
-    testCaseId: this.fb.nonNullable.control('', Validators.required),
+    testCaseId: this.fb.control<string | null>(null, Validators.required),
     status: this.fb.nonNullable.control<TestResultStatus>('PASSED', Validators.required),
     comment: this.fb.control<string | null>(null),
     actualResult: this.fb.control<string | null>(null),
@@ -174,7 +176,7 @@ export class TestResultFormDialogComponent implements OnInit {
         TestResultActions.create({
           testRunId: this.data.testRunId,
           request: {
-            testCaseId: raw.testCaseId.trim(),
+            testCaseId: raw.testCaseId ?? '',
             status: raw.status,
             comment: raw.comment,
             actualResult: raw.actualResult,

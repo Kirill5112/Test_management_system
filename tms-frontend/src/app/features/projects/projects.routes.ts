@@ -4,7 +4,11 @@ import { provideEffects } from '@ngrx/effects';
 import { projectsReducer } from './store/projects.reducer';
 import { projectsEffects } from './store/projects.effects';
 import { ProjectContextStore } from './project-shell/project-context.store';
-import { projectContextGuard, projectEditGuard, projectMembersGuard } from './project-shell/project-context.guard';
+import { projectContextGuard, projectEditGuard, projectViewGuard } from './project-shell/project-context.guard';
+import { testSuiteFeature } from '../test-suites/store/test-suite.reducer';
+import { testSuiteEffects } from '../test-suites/store/test-suite.effects';
+import { testCaseFeature } from '../test-cases/store/test-case.reducer';
+import { testCaseEffects } from '../test-cases/store/test-case.effects';
 
 /**
  * Сегмент `projects/:projectId` объявляется здесь один раз — проектные фичи
@@ -49,10 +53,36 @@ export const PROJECTS_ROUTES: Routes = [
           },
           {
             path: 'members',
-            canActivate: [projectMembersGuard],
+            canActivate: [projectViewGuard],
             loadChildren: () =>
               import('../project-members/project-members.routes')
                 .then(m => m.PROJECT_MEMBERS_ROUTES),
+          },
+          {
+            // Общий родитель для suites/cases: сторы живут на ветке и переживают
+            // переходы между деревом наборов и экранами кейсов.
+            path: '',
+            providers: [
+              provideState({ name: testSuiteFeature.name, reducer: testSuiteFeature.reducer }),
+              provideEffects(testSuiteEffects),
+              provideState({ name: testCaseFeature.name, reducer: testCaseFeature.reducer }),
+              provideEffects(testCaseEffects),
+            ],
+            children: [
+              {
+                path: 'suites',
+                canActivate: [projectViewGuard],
+                loadChildren: () =>
+                  import('../test-suites/test-suites.routes')
+                    .then(m => m.TEST_SUITES_ROUTES),
+              },
+              {
+                path: 'cases',
+                canActivate: [projectViewGuard],
+                loadChildren: () =>
+                  import('../test-cases/cases.routes').then(m => m.TEST_CASES_ROUTES),
+              },
+            ],
           },
           {
             path: 'runs',

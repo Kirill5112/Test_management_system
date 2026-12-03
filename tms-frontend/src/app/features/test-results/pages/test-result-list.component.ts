@@ -192,6 +192,8 @@ export class TestResultListComponent implements OnInit {
   readonly loading$ = this.store.select(selectTestResultsLoading);
   readonly total$ = this.store.select(selectTestResultsTotal);
   readonly cols = ['testCaseId', 'status', 'durationMs', 'executedById', 'executedAt', 'actions'];
+  /** Снимок загруженной страницы — для `existingTestCaseIds` в диалоге. */
+  private readonly allResults = this.store.selectSignal(selectAllTestResults);
 
   readonly projectId = this.context.projectId;
   readonly testRun = signal<TestRun | null>(null);
@@ -233,16 +235,27 @@ export class TestResultListComponent implements OnInit {
 
   addResult(): void {
     const testRunId = this.runId();
-    if (!testRunId || !this.canEdit()) return;
+    const projectId = this.projectId();
+    if (!testRunId || !projectId || !this.canEdit()) return;
 
-    this.openDialog({ testRunId });
+    this.openDialog({
+      testRunId,
+      projectId,
+      existingTestCaseIds: this.allResults().map(r => r.testCaseId),
+    });
   }
 
   edit(result: TestResult): void {
     const testRunId = this.runId();
-    if (!testRunId || !this.canEdit()) return;
+    const projectId = this.projectId();
+    if (!testRunId || !projectId || !this.canEdit()) return;
 
-    this.openDialog({ testRunId, result });
+    this.openDialog({
+      testRunId,
+      projectId,
+      existingTestCaseIds: this.allResults().map(r => r.testCaseId),
+      result,
+    });
   }
 
   remove(result: TestResult): void {
