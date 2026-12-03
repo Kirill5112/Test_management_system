@@ -1,6 +1,6 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormArray, FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
@@ -262,9 +262,12 @@ export class CaseFormComponent implements OnInit {
     priority: this.fb.nonNullable.control<TestCasePriority>('MEDIUM', Validators.required),
     type: this.fb.nonNullable.control<TestCaseType>('MANUAL', Validators.required),
     status: this.fb.nonNullable.control<TestCaseStatus>('DRAFT', Validators.required),
+    steps: this.fb.array<StepFormGroup>([]),
   });
 
-  readonly steps = this.fb.array<StepFormGroup>([]);
+  get steps(): FormArray<StepFormGroup> {
+    return this.form.controls.steps;
+  }
 
   get isEdit(): boolean {
     return this.route.snapshot.paramMap.has('caseId');
