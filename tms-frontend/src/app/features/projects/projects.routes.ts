@@ -89,6 +89,13 @@ export const PROJECTS_ROUTES: Routes = [
             loadChildren: () =>
               import('../test-runs/test-runs.routes').then(m => m.TEST_RUN_ROUTES),
           },
+          {
+            path: 'bugs',
+            canActivate: [projectViewGuard],
+            loadChildren: () =>
+              import('../bug-reports/bug-reports.routes')
+                .then(m => m.BUG_REPORTS_ROUTES),
+          },
         ],
       },
     ],

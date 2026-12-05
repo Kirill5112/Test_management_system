@@ -32,6 +32,12 @@ import { ProjectContextStore } from './project-context.store';
             Runs
           </a>
           @if (canViewProject()) {
+            <a mat-button routerLink="bugs" routerLinkActive="active">
+              <mat-icon>bug_report</mat-icon>
+              Bugs
+            </a>
+          }
+          @if (canViewProject()) {
             <a mat-button routerLink="suites" routerLinkActive="active">
               <mat-icon>account_tree</mat-icon>
               Suites

@@ -120,6 +120,16 @@ import {
         <ng-container matColumnDef="actions">
           <th mat-header-cell *matHeaderCellDef></th>
           <td mat-cell *matCellDef="let r">
+            @if (r.status === 'FAILED' && canReportBug()) {
+              <a
+                mat-icon-button
+                color="warn"
+                title="Report bug"
+                [routerLink]="['/projects', projectId(), 'bugs', 'new']"
+                [queryParams]="{ testResultId: r.id }">
+                <mat-icon>bug_report</mat-icon>
+              </a>
+            }
             @if (canEdit()) {
               <button mat-icon-button title="Edit" (click)="edit(r)">
                 <mat-icon>edit</mat-icon>
@@ -127,7 +137,7 @@ import {
               <button mat-icon-button title="Delete" (click)="remove(r)">
                 <mat-icon>delete</mat-icon>
               </button>
-            } @else {
+            } @else if (!canReportBug()) {
               <span class="muted">—</span>
             }
           </td>
@@ -209,6 +219,14 @@ export class TestResultListComponent implements OnInit {
       this.context.canExecuteResults() &&
       this.context.canWrite() &&
       this.testRun()?.status === 'IN_PROGRESS',
+  );
+
+  /**
+   * Завести баг на FAILED-результате можно и после завершения прогона: это
+   * право на баги (`canManageBugs` + ACTIVE проект), а не на правку результата.
+   */
+  readonly canReportBug = computed(
+    () => this.context.canManageBugs() && this.context.canWrite(),
   );
 
   pageSize = 20;

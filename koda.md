@@ -82,7 +82,7 @@ docs/v1/, docs/v2/      — v2 актуальны (9 конспектов)
 
 **Enum'ы (tms-common):** `UserRole {ADMIN, MANAGER, TESTER, DEVELOPER}`, `ProjectRole {MANAGER, TESTER, DEVELOPER}`, `ProjectStatus {ACTIVE, ARCHIVED}`, `TestRunStatus`, `TestResultStatus`, `TestCaseType/Status/Priority`, `BugStatus/Severity/Priority`.
 
-**Бизнес-правила:** `TestRun` CREATED→IN_PROGRESS→COMPLETED (+`finishedAt` + Kafka `TestRunFinished`); ABORTED из CREATED/IN_PROGRESS; update/delete только в CREATED. `TestResult` create/update/delete — только при прогоне IN_PROGRESS (`409 TEST_RUN_INVALID_STATE`). `TestRunFinished.summary.total` включает SKIPPED. `ProjectService.create` не валидирует `ownerId` и не добавляет создателя в участники (TODO в коде → Б-5).
+**Бизнес-правила:** `TestRun` CREATED→IN_PROGRESS→COMPLETED (+`finishedAt` + Kafka `TestRunFinished`); ABORTED из CREATED/IN_PROGRESS; update/delete только в CREATED. `TestResult` create/update/delete — только при прогоне IN_PROGRESS (`409 TEST_RUN_INVALID_STATE`). `TestRunFinished.summary.total` включает SKIPPED. `ProjectService.create` не валидирует `ownerId` и не добавляет создателя в участники (TODO в коде → Б-5). `BugReport`: статусы не валидируются по переходам; `resolvedAt` = `now()` при RESOLVED/CLOSED и **обнуляется** в остальных (переоткрытие) — проверено кодом 04.12.2026; `testResultId`/`projectId`/`reporterId` неизменяемы в PUT.
 
 ## 5. Состояние фронта
 
@@ -103,10 +103,11 @@ docs/v1/, docs/v2/      — v2 актуальны (9 конспектов)
 13. **Волна 0 протестирована пользователем вручную (28.11.2026) — успешно:** project-centric IA, deep links, шапка shell'а, полный цикл прогона, `ARCHIVED` → read-only, создание без UUID в формах.
 14. **Волна 1 реализована (01.12.2026):** фича `users` (`/administration/users`: список/форма/диалог смены пароля, SpringPage, деактивация = `active:false` без удаления); фича `project-members` (`/projects/:projectId/members`: составной ключ `${projectId}:${userId}`, просмотр для любого участника (`canViewMembers`), добавление/роль/удаление — только `canManageMembers`, owner без кнопки удаления, обход Б-3 через `UserService.getById` + кэш); `UserPickerComponent` (shared/pickers, CVA, `excludedUserIds`, size:100 + локальный фильтр, TODO Б-2); guard просмотра `projectMembersGuard` (в волне 2 переименован в `projectViewGuard`); заглушка MANAGER убрана; тихий 404 membership в интерсепторе; Users включён в сайдбар. Экран участников и capabilities задействованы в ручном E2E волны 2.
 15. **Волна 2 (TestSuites + TestCases + TestCasePicker) реализована и протестирована (03.12.2026):** бэкенд Б-12/Б-13/Б-4/Б-14; экран `/projects/:projectId/suites` (дерево `MatTreeFlatDataSource`, создание корневых и дочерних наборов, переименование, удаление с каскадом); экраны кейсов `/projects/:projectId/cases` (список, создание, `:caseId`, `:caseId/edit`, `FormArray` шагов, перестановка значениями без `removeAt/insert`); `TestCasePickerComponent` (CVA, `projectId`, `excludedTestCaseIds`, локальный фильтр) заменён UUID-инпут в форме результата; сторы `testSuites` и `testCases` на pathless-родителе; `projectViewGuard` на всех проектных экранах; пункт Suites в shell, ссылки Suites/All cases в Overview.
+16. **Волна 3 (BugReports) реализована (04.12.2026), ручной E2E ещё не выполнен:** бэкенд — единственный правкой `BugReportService.applyResolvedAt` (сброс `resolvedAt` при статусе вне RESOLVED/CLOSED, переоткрытие больше не хранит старую дату); экран `/projects/:projectId/bugs` — **состояние списка целиком в query params** (`status`, `severity`, `assignee`, `mine`, `sort`, `page`, `size`): компонент читает `route.queryParamMap` и меняет URL только через `router.navigate(..., {replaceUrl: true})`, поэтому deep link/F5/«Назад» работают бесплатно; серверная сортировка через `MatSort` (колонки = поля сущности); форма `new`/`:bugId/edit` (status только при правке); детали `:bugId` со ссылкой на прогон результата; `ProjectMemberPickerComponent` (CVA, только участники проекта — UX-обход Б-7); `UserDirectoryService` — кэш профилей (обход Б-3, используется и пикером, и списком, и деталями); кнопка «Report bug» у FAILED-результата → `/bugs/new?testResultId=` с предзаполнением заголовка из названия кейса и описания из `actualResult`/`comment`. Пункт Bugs в shell (после Runs) и ссылка в Overview.
 
 ### 5.2. Что осталось / известно
 
-- Нет фичи `BugReports` (волна 3).
+- Ручной E2E волны 3 (`BugReports`) ещё не выполнен; сервисы для curl-проверки сброса `resolvedAt` тоже не поднимались.
 - `Settings` не управляет участниками — для этого есть отдельный экран `Members` (волна 1).
 - Нет авторизации (JWT) — `CurrentUserService` пока заглушка (`devUserId`); capabilities `ProjectContextStore` считаются реально из membership + owner.
 - **`environment.devUserId` должен быть реальным UUID из `users`:** бэкенд валидирует `createdById` прогона и `executedById` результата (`USER_NOT_FOUND`). Для проекта не критично — `ownerId` не валидируется (Б-5). Capabilities membership вычисляется реально (волны 1–2).
@@ -173,11 +174,11 @@ curl -s http://localhost:8080/api/execution/actuator/health
 | **0** | **выполнено и протестировано:** Project shell, вложенные маршруты, перенос Projects/TestRuns/TestResults, `CurrentUserService`, `ProjectContextStore` + capabilities-заглушка, `/forbidden`, `/not-found`, сайдбар | не нужен |
 | **1** | **выполнено и протестировано (01.12.2026):** `Users` (Administration) + `ProjectMembers` + `UserPicker`; реальный membership в `ProjectContextStore` | Б-1 закрыт; обходы Б-2/Б-3 |
 | **2** | **выполнено и протестировано (03.12.2026):** `TestSuites` (дерево) + `TestCases` (список/форма/деталь) + `TestCasePicker` (замена UUID-инпута); сторы на pathless-родителе; `projectViewGuard` | Б-12/Б-13/Б-4/Б-14 закрыты |
-| 3 | `BugReports` + «failed result → bug», фильтры/сортировка, URL-состояние | не нужен |
+| 3 | **реализовано 04.12.2026, ручной E2E не выполнен:** `BugReports` (список с URL-состоянием, форма, детали) + «failed result → bug» + `ProjectMemberPicker` + `UserDirectoryService` | не нужен (одна правка `resolvedAt`) |
 | 4 | Статистика прогона, UX-полировка, budget | не нужен |
 | 5 | Авторизация: login, JWT-интерсептор, guards, реальные capabilities | Spring Security + JWT |
 
-Волна 0 обязательна первой: перенос маршрутов после постройки четырёх фич — самая дорогая переделка. **Следующая — волна 3 (`BugReports`); правок бэкенда не требует.**
+Волна 0 обязательна первой: перенос маршрутов после постройки четырёх фич — самая дорогая переделка. **Следующая — волна 4 (статистика прогона, UX-полировка, budget).**
 
 ## 10. Гэпы бэкенда (каждый — отдельный запрос на согласование)
 
@@ -185,11 +186,11 @@ curl -s http://localhost:8080/api/execution/actuator/health
 |---|---|---|
 | Б-1 | `ProjectMemberService.list` игнорирует `projectId`/`userId` → `findAll(pageable)` | **закрыт 01.12.2026** |
 | Б-2 | `GET /users` без `search`/`role`/`active`, сырой `Page` | высокий |
-| Б-3 | `ProjectMemberResponse` без username/email, нет batch-lookup | средний |
+| Б-3 | `ProjectMemberResponse` без username/email, нет batch-lookup | средний (фронт обходит `UserDirectoryService` с кэшем, волна 3) |
 | Б-4 | `GET /test-cases` без `projectId` (только `suiteId`) | **закрыт 03.12.2026** (JPQL `findAllByProjectId`) |
 | Б-5 | `ProjectService.create` не валидирует `ownerId`, не добавляет создателя в участники | высокий (к волне 5) |
 | Б-6 | `TestResultService.create` не проверяет принадлежность кейса проекту прогона | средний |
-| Б-7 | `BugReport` не проверяет, что `assigneeId` — участник проекта | низкий |
+| Б-7 | `BugReport` не проверяет, что `assigneeId` — участник проекта | низкий (фронт ограничивает `ProjectMemberPicker`, волна 3 — UX, не защита) |
 | Б-8 | `GET /projects` не фильтруется по членству, нет 403 | к волне 5 |
 | Б-9 | `/users` и `/test-results` — сырой `Page` вместо `PageResponse` | низкий |
 | Б-10 | Нет API `audit_log` (таблица пишется) | низкий |

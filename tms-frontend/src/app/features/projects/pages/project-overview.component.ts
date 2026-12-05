@@ -38,6 +38,10 @@ import { ProjectContextStore } from '../project-shell/project-context.store';
           Test runs
         </a>
         @if (canViewProject()) {
+          <a mat-stroked-button routerLink="../bugs">
+            <mat-icon>bug_report</mat-icon>
+            Bug reports
+          </a>
           <a mat-stroked-button routerLink="../suites">
             <mat-icon>account_tree</mat-icon>
             Test suites

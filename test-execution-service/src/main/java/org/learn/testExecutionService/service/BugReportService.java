@@ -111,11 +111,21 @@ public class BugReportService {
                 ));
     }
 
+    /**
+     * RESOLVED/CLOSED получают отметку решения, любой другой статус её теряет:
+     * переоткрытый (OPEN/IN_PROGRESS/REJECTED) баг не должен хранить
+     * resolvedAt от предыдущего цикла жизни.
+     */
     private void applyResolvedAt(BugReport bugReport) {
-        if ((bugReport.getStatus() == BugStatus.RESOLVED
-                || bugReport.getStatus() == BugStatus.CLOSED)
-                && bugReport.getResolvedAt() == null) {
-            bugReport.setResolvedAt(OffsetDateTime.now());
+        boolean resolved = bugReport.getStatus() == BugStatus.RESOLVED
+                || bugReport.getStatus() == BugStatus.CLOSED;
+
+        if (resolved) {
+            if (bugReport.getResolvedAt() == null) {
+                bugReport.setResolvedAt(OffsetDateTime.now());
+            }
+        } else {
+            bugReport.setResolvedAt(null);
         }
     }
 
