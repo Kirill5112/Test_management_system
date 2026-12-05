@@ -7,9 +7,11 @@ import org.learn.dto.PageResponse;
 import org.learn.enums.BugSeverity;
 import org.learn.enums.BugStatus;
 import org.learn.enums.ErrorCode;
+import org.learn.exception.BadRequestException;
 import org.learn.exception.ResourceNotFoundException;
 import org.learn.exception.ServiceUnavailableException;
 import org.learn.testExecutionService.client.ProjectClient;
+import org.learn.testExecutionService.client.ProjectMemberClient;
 import org.learn.testExecutionService.client.UserClient;
 import org.learn.testExecutionService.dto.bugreport.BugReportCreateRequest;
 import org.learn.testExecutionService.dto.bugreport.BugReportResponse;
@@ -36,6 +38,7 @@ public class BugReportService {
     private final BugReportRepository bugReportRepository;
     private final BugReportMapper bugReportMapper;
     private final ProjectClient projectClient;
+    private final ProjectMemberClient projectMemberClient;
     private final UserClient userClient;
     private final TestResultRepository testResultRepository;
 
@@ -45,6 +48,7 @@ public class BugReportService {
 
         if (request.getAssigneeId() != null) {
             validateUserExists(request.getAssigneeId());
+            validateAssigneeIsProjectMember(request.getProjectId(), request.getAssigneeId());
         }
 
         if (request.getTestResultId() != null) {
@@ -89,6 +93,7 @@ public class BugReportService {
 
         if (request.getAssigneeId() != null) {
             validateUserExists(request.getAssigneeId());
+            validateAssigneeIsProjectMember(bugReport.getProjectId(), request.getAssigneeId());
         }
 
         bugReportMapper.updateEntity(request, bugReport);
@@ -152,6 +157,26 @@ public class BugReportService {
             throw new ResourceNotFoundException(
                     ErrorCode.USER_NOT_FOUND,
                     "User not found: " + userId
+            );
+        } catch (FeignException e) {
+            throw new ServiceUnavailableException(
+                    ErrorCode.REPOSITORY_UNAVAILABLE,
+                    "Repository service unavailable"
+            );
+        }
+    }
+
+    /**
+     * Assignee обязан быть участником проекта бага (гэп Б-7): пользователь может
+     * существовать в системе, но не иметь отношения к проекту.
+     */
+    private void validateAssigneeIsProjectMember(UUID projectId, UUID assigneeId) {
+        try {
+            projectMemberClient.checkMembership(projectId, assigneeId);
+        } catch (FeignException.NotFound e) {
+            throw new BadRequestException(
+                    ErrorCode.BUG_ASSIGNEE_NOT_PROJECT_MEMBER,
+                    "Assignee is not a project member: " + assigneeId
             );
         } catch (FeignException e) {
             throw new ServiceUnavailableException(

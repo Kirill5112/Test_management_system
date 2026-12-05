@@ -51,7 +51,7 @@ import {
 
         <div class="actions">
           @if (canEdit()) {
-            <a mat-flat-button color="primary" [routerLink]="[b.id, 'edit']">
+            <a mat-flat-button color="primary" [routerLink]="['./edit']">
               <mat-icon>edit</mat-icon>
               Edit
             </a>
