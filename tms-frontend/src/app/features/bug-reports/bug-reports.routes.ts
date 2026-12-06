@@ -19,21 +19,25 @@ export const BUG_REPORTS_ROUTES: Routes = [
     children: [
       {
         path: '',
+        title: 'Bugs',
         loadComponent: () =>
           import('./pages/bug-list.component').then(m => m.BugListComponent),
       },
       {
         path: 'new',
+        title: 'New bug',
         loadComponent: () =>
           import('./pages/bug-form.component').then(m => m.BugFormComponent),
       },
       {
         path: ':bugId/edit',
+        title: 'Edit bug',
         loadComponent: () =>
           import('./pages/bug-form.component').then(m => m.BugFormComponent),
       },
       {
         path: ':bugId',
+        title: 'Bug',
         loadComponent: () =>
           import('./pages/bug-detail.component').then(m => m.BugDetailComponent),
       },

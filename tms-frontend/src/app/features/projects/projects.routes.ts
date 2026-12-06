@@ -24,11 +24,13 @@ export const PROJECTS_ROUTES: Routes = [
     children: [
       {
         path: '',
+        title: 'Projects',
         loadComponent: () =>
           import('./pages/project-list.component').then(m => m.ProjectListComponent),
       },
       {
         path: 'new',
+        title: 'New project',
         loadComponent: () =>
           import('./pages/project-form.component').then(m => m.ProjectFormComponent),
       },
@@ -42,11 +44,13 @@ export const PROJECTS_ROUTES: Routes = [
           { path: '', pathMatch: 'full', redirectTo: 'overview' },
           {
             path: 'overview',
+            title: 'Overview',
             loadComponent: () =>
               import('./pages/project-overview.component').then(m => m.ProjectOverviewComponent),
           },
           {
             path: 'settings',
+            title: 'Settings',
             canActivate: [projectEditGuard],
             loadComponent: () =>
               import('./pages/project-settings.component').then(m => m.ProjectSettingsComponent),

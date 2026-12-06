@@ -11,6 +11,7 @@ import { testResultEffects } from './store/test-result.effects';
 export const TEST_RESULTS_ROUTES: Routes = [
   {
     path: ':runId/results',
+    title: 'Test results',
     providers: [
       provideState({ name: 'testResults', reducer: testResultsReducer }),
       provideEffects(testResultEffects),

@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, computed, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, effect, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -11,6 +11,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatDialogModule } from '@angular/material/dialog';
 import { MatTableModule } from '@angular/material/table';
 import { TestSuite } from '../../../core/models/test-suite.model';
 import { ProjectContextStore } from '../../projects/project-shell/project-context.store';
@@ -21,6 +22,10 @@ import {
   selectSelectedTestCase,
   selectTestCasesLoading,
 } from '../store/test-case.selectors';
+import { ConfirmService } from '../../../shared/confirm/confirm.service';
+import { UserDirectoryService } from '../../../core/api/user-directory.service';
+import { EmptyStateComponent } from '../../../shared/empty-state/empty-state.component';
+import { ListSkeletonComponent } from '../../../shared/skeleton/list-skeleton.component';
 
 /** Просмотр кейса: свойства + шаги таблицей. */
 @Component({
@@ -34,11 +39,14 @@ import {
     MatChipsModule,
     MatIconModule,
     MatProgressSpinnerModule,
+    MatDialogModule,
     MatTableModule,
+    EmptyStateComponent,
+    ListSkeletonComponent,
   ],
   template: `
     @if (loading()) {
-      <mat-progress-spinner mode="indeterminate" diameter="40" />
+      <app-list-skeleton [block]="true" />
     }
 
     @if (testCase(); as c) {
@@ -78,7 +86,7 @@ import {
             <dt>Description</dt><dd>{{ c.description ?? '—' }}</dd>
             <dt>Preconditions</dt><dd>{{ c.preconditions ?? '—' }}</dd>
             <dt>Expected result</dt><dd>{{ c.expectedResult ?? '—' }}</dd>
-            <dt>Created by</dt><dd><code>{{ c.createdById ?? '—' }}</code></dd>
+            <dt>Created by</dt><dd>{{ createdBy() }}</dd>
             <dt>Created at</dt><dd>{{ c.createdAt | date: 'medium' }}</dd>
             <dt>Updated at</dt><dd>{{ c.updatedAt | date: 'medium' }}</dd>
           </dl>
@@ -88,7 +96,10 @@ import {
       <h2 class="steps-title">Steps</h2>
 
       @if ((c.steps?.length ?? 0) === 0) {
-        <p class="muted">No steps.</p>
+        <app-empty-state
+          icon="format_list_numbered"
+          title="No steps"
+          hint="This case has no reproduction steps yet." />
       } @else {
         <table mat-table [dataSource]="c.steps ?? []" class="mat-elevation-z2">
           <ng-container matColumnDef="order">
@@ -160,6 +171,8 @@ export class CaseDetailComponent implements OnInit {
   private readonly actions$ = inject(Actions);
   private readonly destroyRef = inject(DestroyRef);
   private readonly context = inject(ProjectContextStore);
+  private readonly confirmService = inject(ConfirmService);
+  private readonly userDirectory = inject(UserDirectoryService);
 
   readonly projectId = this.context.projectId;
   readonly canWrite = this.context.canWrite;
@@ -175,6 +188,17 @@ export class CaseDetailComponent implements OnInit {
   });
   readonly suites = toSignal(this.store.select(selectAllTestSuites), {
     initialValue: [] as TestSuite[],
+  });
+
+  /** Подтягивает профиль автора кейса, чтобы не показывать UUID. */
+  private readonly resolveAuthor = effect(() => {
+    const testCase = this.testCase();
+    if (testCase) this.userDirectory.resolve([testCase.createdById]);
+  });
+
+  readonly createdBy = computed(() => {
+    const testCase = this.testCase();
+    return testCase ? this.userDirectory.displayName(testCase.createdById) : '—';
   });
 
   readonly stepCols = ['order', 'action', 'expected'];
@@ -203,19 +227,29 @@ export class CaseDetailComponent implements OnInit {
     const projectId = this.context.projectId();
     if (!this.canEdit() || !projectId) return;
 
-    if (!confirm(`Delete test case "${testCase.title}"?`)) return;
+    this.confirmService
+      .confirm({
+        title: 'Delete test case',
+        message: `Delete test case "${testCase.title}"?`,
+        confirmLabel: 'Delete',
+        danger: true,
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((accepted) => {
+        if (!accepted) return;
 
-    this.actions$
-      .pipe(
-        ofType(TestCaseActions.removeSuccess, TestCaseActions.removeFailure),
-        take(1),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe(action => {
-        if (action.type !== TestCaseActions.removeSuccess.type) return;
-        void this.router.navigate(['/projects', projectId, 'suites', testCase.suiteId]);
+        this.actions$
+          .pipe(
+            ofType(TestCaseActions.removeSuccess, TestCaseActions.removeFailure),
+            take(1),
+            takeUntilDestroyed(this.destroyRef),
+          )
+          .subscribe(action => {
+            if (action.type !== TestCaseActions.removeSuccess.type) return;
+            void this.router.navigate(['/projects', projectId, 'suites', testCase.suiteId]);
+          });
+
+        this.store.dispatch(TestCaseActions.remove({ id: testCase.id }));
       });
-
-    this.store.dispatch(TestCaseActions.remove({ id: testCase.id }));
   }
 }

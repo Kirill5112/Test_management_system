@@ -5,6 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
 import { Actions, ofType } from '@ngrx/effects';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialogModule } from '@angular/material/dialog';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -12,12 +13,13 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ProjectContextStore } from '../project-shell/project-context.store';
 import { ProjectsActions } from '../store/projects.actions';
+import { ConfirmService } from '../../../shared/confirm/confirm.service';
 
 @Component({
   selector: 'app-project-settings',
   standalone: true,
   imports: [
-    ReactiveFormsModule, MatButtonModule, MatCardModule,
+    ReactiveFormsModule, MatButtonModule, MatDialogModule, MatCardModule,
     MatFormFieldModule, MatInputModule, MatSelectModule,
   ],
   template: `
@@ -101,6 +103,7 @@ export class ProjectSettingsComponent {
   private readonly actions$ = inject(Actions);
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly confirmService = inject(ConfirmService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly canWrite = this.context.canWrite;
@@ -159,8 +162,18 @@ export class ProjectSettingsComponent {
     const project = this.context.project();
     if (!project) return;
 
-    if (confirm(`Delete project "${project.name}"?`)) {
-      this.store.dispatch(ProjectsActions.delete({ id: project.id }));
-    }
+    this.confirmService
+      .confirm({
+        title: 'Delete project',
+        message: `Delete project "${project.name}"?`,
+        confirmLabel: 'Delete',
+        danger: true,
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((accepted) => {
+        if (accepted) {
+          this.store.dispatch(ProjectsActions.delete({ id: project.id }));
+        }
+      });
   }
 }

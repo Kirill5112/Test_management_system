@@ -34,3 +34,108 @@ code {
   color: rgba(0, 0, 0, 0.6);
 }
 
+/* Status chips — one visual language for run/result/bug/case statuses */
+.chip {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 12px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  background: rgba(0, 0, 0, 0.08);
+  color: rgba(0, 0, 0, 0.7);
+}
+
+.chip-passed,
+.chip-active,
+.chip-completed,
+.chip-resolved {
+  background: #e6f4ea;
+  color: #1e7e34;
+}
+
+.chip-failed,
+.chip-blocker,
+.chip-critical {
+  background: #fce8e6;
+  color: #c5221f;
+}
+
+.chip-blocked,
+.chip-open {
+  background: #fff4e5;
+  color: #b26a00;
+}
+
+.chip-in-progress,
+.chip-created {
+  background: #e8f0fe;
+  color: #1a56c4;
+}
+
+.chip-skipped,
+.chip-closed,
+.chip-rejected,
+.chip-archived,
+.chip-inactive,
+.chip-aborted {
+  background: rgba(0, 0, 0, 0.08);
+  color: rgba(0, 0, 0, 0.6);
+}
+
+.chip-high {
+  background: #fde7e9;
+  color: #a8071a;
+}
+
+.chip-medium {
+  background: #fff4e5;
+  color: #b26a00;
+}
+
+.chip-low {
+  background: #e6f4ea;
+  color: #1e7e34;
+}
+
+/* Loading skeletons */
+@keyframes tms-shimmer {
+  0% {
+    background-position: -400px 0;
+  }
+  100% {
+    background-position: 400px 0;
+  }
+}
+
+.skeleton-line,
+.skeleton-block {
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.06) 25%,
+    rgba(0, 0, 0, 0.12) 37%,
+    rgba(0, 0, 0, 0.06) 63%
+  );
+  background-size: 800px 100%;
+  animation: tms-shimmer 1.4s ease-in-out infinite;
+  border-radius: 4px;
+}
+
+.skeleton-line {
+  height: 14px;
+  margin: 10px 0;
+}
+
+.skeleton-block {
+  min-height: 96px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-line,
+  .skeleton-block {
+    animation: none;
+  }
+}
+

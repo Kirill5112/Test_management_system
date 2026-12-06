@@ -1,22 +1,26 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { AsyncPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
 import { MatButtonModule } from '@angular/material/button';
 import { MatChipsModule } from '@angular/material/chips';
-import { MatDialog } from '@angular/material/dialog';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTableModule } from '@angular/material/table';
 import { User } from '../../../core/models/user.model';
 import { UsersActions } from '../store/users.actions';
+import { EmptyStateComponent } from '../../../shared/empty-state/empty-state.component';
+import { ListSkeletonComponent } from '../../../shared/skeleton/list-skeleton.component';
 import {
   selectAllUsers,
   selectUsersLoading,
   selectUsersTotal,
 } from '../store/users.selectors';
 import { ChangePasswordDialogComponent } from './change-password-dialog.component';
+import { ConfirmService } from '../../../shared/confirm/confirm.service';
 
 @Component({
   selector: 'app-users-list',
@@ -24,7 +28,9 @@ import { ChangePasswordDialogComponent } from './change-password-dialog.componen
   imports: [
     AsyncPipe, RouterLink,
     MatTableModule, MatPaginatorModule, MatButtonModule, MatIconModule,
-    MatProgressSpinnerModule, MatChipsModule,
+    MatProgressSpinnerModule, MatChipsModule, MatDialogModule,
+    EmptyStateComponent,
+    ListSkeletonComponent,
   ],
   template: `
     <div class="header">
@@ -36,7 +42,7 @@ import { ChangePasswordDialogComponent } from './change-password-dialog.componen
     </div>
 
     @if (loading$ | async) {
-      <mat-progress-spinner mode="indeterminate" diameter="40" />
+      <app-list-skeleton [rows]="12" />
     }
 
     <table mat-table [dataSource]="(users$ | async) ?? []" class="mat-elevation-z2">
@@ -89,7 +95,10 @@ import { ChangePasswordDialogComponent } from './change-password-dialog.componen
     </table>
 
     @if (!(loading$ | async) && ((users$ | async)?.length ?? 0) === 0) {
-      <p class="muted empty">No users yet.</p>
+      <app-empty-state
+        icon="people"
+        title="No users yet"
+        hint="Create user accounts so they can be added to projects and assigned work." />
     }
 
     <mat-paginator
@@ -118,6 +127,8 @@ import { ChangePasswordDialogComponent } from './change-password-dialog.componen
 export class UsersListComponent implements OnInit {
   private readonly store = inject(Store);
   private readonly dialog = inject(MatDialog);
+  private readonly confirmService = inject(ConfirmService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly users$ = this.store.select(selectAllUsers);
   readonly loading$ = this.store.select(selectUsersLoading);
@@ -148,9 +159,19 @@ export class UsersListComponent implements OnInit {
   }
 
   deactivate(u: User): void {
-    if (confirm(`Deactivate user "${u.username}"?`)) {
-      this.store.dispatch(UsersActions.deactivate({ id: u.id }));
-    }
+    this.confirmService
+      .confirm({
+        title: 'Deactivate user',
+        message: `Deactivate user "${u.username}"?`,
+        confirmLabel: 'Deactivate',
+        danger: true,
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((accepted) => {
+        if (accepted) {
+          this.store.dispatch(UsersActions.deactivate({ id: u.id }));
+        }
+      });
   }
 
   private load(page: number, size: number): void {

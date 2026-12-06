@@ -1,8 +1,9 @@
 import { inject } from '@angular/core';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
-import { catchError, concatMap, map, of, switchMap } from 'rxjs';
+import { catchError, concatMap, map, of, switchMap, tap } from 'rxjs';
 import { TestResultService } from '../../../core/api/test-result.service';
 import { ErrorResponse } from '../../../core/models/error-response.model';
+import { NotificationService } from '../../../shared/notify/notification.service';
 import { TestResultActions } from './test-result.actions';
 
 const toError = (e: unknown): string => (e as { error?: ErrorResponse }).error?.code ?? 'UNKNOWN';
@@ -63,9 +64,33 @@ export const deleteTestResult$ = createEffect(
   { functional: true },
 );
 
+/** Сообщения об успешных мутациях — ключ по типу action'а. */
+const MESSAGES: Record<string, string> = {
+  [TestResultActions.createSuccess.type]: 'Test result saved',
+  [TestResultActions.updateSuccess.type]: 'Test result updated',
+  [TestResultActions.deleteSuccess.type]: 'Test result deleted',
+};
+
+export const notifyTestResult$ = createEffect(
+  (actions$ = inject(Actions), notify = inject(NotificationService)) =>
+    actions$.pipe(
+      ofType(
+        TestResultActions.createSuccess,
+        TestResultActions.updateSuccess,
+        TestResultActions.deleteSuccess,
+      ),
+      tap((action) => {
+        const message = MESSAGES[action.type];
+        if (message) notify.success(message);
+      }),
+    ),
+  { functional: true, dispatch: false },
+);
+
 export const testResultEffects = {
   loadTestResults$,
   createTestResult$,
   updateTestResult$,
   deleteTestResult$,
+  notifyTestResult$,
 };

@@ -1,6 +1,7 @@
-import { Component, OnInit, computed, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject } from '@angular/core';
 import { AsyncPipe, DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
 import { MatTableModule } from '@angular/material/table';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
@@ -11,6 +12,7 @@ import { MatChipsModule } from '@angular/material/chips';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { MatDialogModule } from '@angular/material/dialog';
 import { FormsModule } from '@angular/forms';
 import { TestRun, TestRunStatus, TEST_RUN_STATUSES } from '../../../core/models/test-run.model';
 import { ProjectContextStore } from '../../projects/project-shell/project-context.store';
@@ -20,6 +22,10 @@ import {
   selectTestRunLoading,
   selectTestRunTotal,
 } from '../store/test-run.selectors';
+import { ConfirmService } from '../../../shared/confirm/confirm.service';
+import { EmptyStateComponent } from '../../../shared/empty-state/empty-state.component';
+import { ListSkeletonComponent } from '../../../shared/skeleton/list-skeleton.component';
+import { chipClass } from '../../../shared/status-chip/chip.util';
 
 @Component({
   selector: 'app-test-run-list',
@@ -28,7 +34,9 @@ import {
     AsyncPipe, DatePipe, RouterLink, FormsModule,
     MatTableModule, MatPaginatorModule, MatButtonModule, MatIconModule,
     MatProgressSpinnerModule, MatChipsModule,
-    MatFormFieldModule, MatInputModule, MatSelectModule,
+    MatFormFieldModule, MatInputModule, MatSelectModule, MatDialogModule,
+    EmptyStateComponent,
+    ListSkeletonComponent,
   ],
   template: `
     <div class="header">
@@ -65,7 +73,7 @@ import {
     </div>
 
     @if (loading$ | async) {
-      <mat-progress-spinner mode="indeterminate" diameter="40" />
+      <app-list-skeleton [rows]="12" />
     }
 
     <table mat-table [dataSource]="(runs$ | async) ?? []" class="mat-elevation-z2">
@@ -78,7 +86,7 @@ import {
       <ng-container matColumnDef="status">
         <th mat-header-cell *matHeaderCellDef>Status</th>
         <td mat-cell *matCellDef="let r">
-          <mat-chip [highlighted]="r.status === 'IN_PROGRESS'">{{ r.status }}</mat-chip>
+          <span [class]="chipClass(r.status)">{{ r.status }}</span>
         </td>
       </ng-container>
       <ng-container matColumnDef="environment">
@@ -125,6 +133,19 @@ import {
       <tr mat-row *matRowDef="let row; columns: cols"></tr>
     </table>
 
+    @if (!(loading$ | async) && ((runs$ | async)?.length ?? 0) === 0) {
+      <app-empty-state
+        icon="play_circle"
+        title="No test runs yet"
+        hint="Create a run to record test results for this project.">
+        @if (canManage()) {
+          <button mat-flat-button color="primary" [routerLink]="['new']">
+            <mat-icon>add</mat-icon> New run
+          </button>
+        }
+      </app-empty-state>
+    }
+
     <mat-paginator
       [length]="(total$ | async) ?? 0"
       [pageSize]="pageSize"
@@ -160,6 +181,8 @@ import {
 export class TestRunListComponent implements OnInit {
   private readonly store = inject(Store);
   private readonly context = inject(ProjectContextStore);
+  private readonly confirmService = inject(ConfirmService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly runs$ = this.store.select(selectAllTestRuns);
   readonly loading$ = this.store.select(selectTestRunLoading);
@@ -168,6 +191,7 @@ export class TestRunListComponent implements OnInit {
   readonly statuses = TEST_RUN_STATUSES;
 
   readonly canWrite = this.context.canWrite;
+  readonly chipClass = chipClass;
   /** Права на действия с прогонами: членство в проекте + проект ACTIVE. */
   readonly canManage = computed(
     () => this.context.canManageRuns() && this.context.canWrite(),
@@ -202,9 +226,19 @@ export class TestRunListComponent implements OnInit {
   }
 
   remove(r: TestRun): void {
-    if (confirm(`Delete test run "${r.name}"?`)) {
-      this.store.dispatch(TestRunActions.delete({ id: r.id }));
-    }
+    this.confirmService
+      .confirm({
+        title: 'Delete test run',
+        message: `Delete test run "${r.name}"?`,
+        confirmLabel: 'Delete',
+        danger: true,
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((accepted) => {
+        if (accepted) {
+          this.store.dispatch(TestRunActions.delete({ id: r.id }));
+        }
+      });
   }
 
   private load(page: number, size: number): void {

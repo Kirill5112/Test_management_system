@@ -12,6 +12,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatDialogModule } from '@angular/material/dialog';
 import { ProjectContextStore } from '../../projects/project-shell/project-context.store';
 import { UserService } from '../../../core/api/user.service';
 import { User } from '../../../core/models/user.model';
@@ -25,6 +26,9 @@ import {
   selectProjectMembersTotal,
 } from '../store/project-member.selectors';
 import { UserPickerComponent } from '../../../shared/pickers/user-picker/user-picker.component';
+import { ConfirmService } from '../../../shared/confirm/confirm.service';
+import { EmptyStateComponent } from '../../../shared/empty-state/empty-state.component';
+import { ListSkeletonComponent } from '../../../shared/skeleton/list-skeleton.component';
 
 /** Участник с подставленным профилем (обход Б-3: в ответе API нет username/email). */
 interface MemberRow extends ProjectMember {
@@ -37,7 +41,9 @@ interface MemberRow extends ProjectMember {
   imports: [
     AsyncPipe, ReactiveFormsModule, UserPickerComponent,
     MatTableModule, MatPaginatorModule, MatButtonModule, MatIconModule,
-    MatProgressSpinnerModule, MatSelectModule, MatChipsModule,
+    MatProgressSpinnerModule, MatSelectModule, MatChipsModule, MatDialogModule,
+    EmptyStateComponent,
+    ListSkeletonComponent,
   ],
   template: `
     <div class="header">
@@ -51,7 +57,7 @@ interface MemberRow extends ProjectMember {
     </div>
 
     @if (loading$ | async) {
-      <mat-progress-spinner mode="indeterminate" diameter="40" />
+      <app-list-skeleton [rows]="12" />
     }
 
     <table mat-table [dataSource]="rows()" class="mat-elevation-z2">
@@ -108,7 +114,10 @@ interface MemberRow extends ProjectMember {
     </table>
 
     @if (!(loading$ | async) && rows().length === 0) {
-      <p class="muted empty">No members yet.</p>
+      <app-empty-state
+        icon="group"
+        title="No members yet"
+        hint="Add users to this project so they can view and manage its testing artifacts." />
     }
 
     <mat-paginator
@@ -209,6 +218,7 @@ export class ProjectMembersComponent implements OnInit {
   private readonly context = inject(ProjectContextStore);
   private readonly userService = inject(UserService);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly confirmService = inject(ConfirmService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly fb = inject(FormBuilder);
 
@@ -328,10 +338,20 @@ export class ProjectMembersComponent implements OnInit {
     if (!projectId || this.saving()) return;
 
     const label = member.user?.username ?? member.userId;
-    if (confirm(`Remove "${label}" from this project?`)) {
-      this.saving.set(true);
-      this.store.dispatch(ProjectMemberActions.remove({ projectId, userId: member.userId }));
-    }
+    this.confirmService
+      .confirm({
+        title: 'Remove member',
+        message: `Remove "${label}" from this project?`,
+        confirmLabel: 'Remove',
+        danger: true,
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((accepted) => {
+        if (accepted) {
+          this.saving.set(true);
+          this.store.dispatch(ProjectMemberActions.remove({ projectId, userId: member.userId }));
+        }
+      });
   }
 
   fullName(m: MemberRow): string {

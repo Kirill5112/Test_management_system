@@ -15,16 +15,19 @@ export const USERS_ROUTES: Routes = [
     children: [
       {
         path: '',
+        title: 'Users',
         loadComponent: () =>
           import('./pages/users-list.component').then(m => m.UsersListComponent),
       },
       {
         path: 'new',
+        title: 'New user',
         loadComponent: () =>
           import('./pages/users-form.component').then(m => m.UsersFormComponent),
       },
       {
         path: ':userId/edit',
+        title: 'Edit user',
         loadComponent: () =>
           import('./pages/users-form.component').then(m => m.UsersFormComponent),
       },

@@ -10,6 +10,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatDialogModule } from '@angular/material/dialog';
 import { MatTableModule } from '@angular/material/table';
 import { TestCase } from '../../../core/models/test-case.model';
 import { TestSuite } from '../../../core/models/test-suite.model';
@@ -26,6 +27,10 @@ import {
   CaseMoveDialogComponent,
   CaseMoveDialogData,
 } from './case-move-dialog.component';
+import { ConfirmService } from '../../../shared/confirm/confirm.service';
+import { EmptyStateComponent } from '../../../shared/empty-state/empty-state.component';
+import { ListSkeletonComponent } from '../../../shared/skeleton/list-skeleton.component';
+import { chipClass } from '../../../shared/status-chip/chip.util';
 
 /**
  * Список кейсов: используется и в панели выбранного набора (`suiteId` задан),
@@ -42,7 +47,10 @@ import {
     MatButtonModule,
     MatIconModule,
     MatProgressSpinnerModule,
+    MatDialogModule,
     MatChipsModule,
+    EmptyStateComponent,
+    ListSkeletonComponent,
   ],
   template: `
     <div class="page-header">
@@ -68,7 +76,7 @@ import {
     }
 
     @if (loading$ | async) {
-      <mat-progress-spinner mode="indeterminate" diameter="32" />
+      <app-list-skeleton [rows]="12" />
     }
 
     <table mat-table [dataSource]="(cases$ | async) ?? []" class="mat-elevation-z2">
@@ -87,9 +95,7 @@ import {
       <ng-container matColumnDef="priority">
         <th mat-header-cell *matHeaderCellDef>Priority</th>
         <td mat-cell *matCellDef="let c">
-          <mat-chip [highlighted]="c.priority === 'HIGH' || c.priority === 'CRITICAL'">
-            {{ c.priority }}
-          </mat-chip>
+          <span [class]="chipClass(c.priority)">{{ c.priority }}</span>
         </td>
       </ng-container>
 
@@ -101,7 +107,7 @@ import {
       <ng-container matColumnDef="status">
         <th mat-header-cell *matHeaderCellDef>Status</th>
         <td mat-cell *matCellDef="let c">
-          <mat-chip [highlighted]="c.status === 'ACTIVE'">{{ c.status }}</mat-chip>
+          <span [class]="chipClass(c.status)">{{ c.status }}</span>
         </td>
       </ng-container>
 
@@ -128,9 +134,18 @@ import {
       <tr mat-row *matRowDef="let row; columns: cols"></tr>
     </table>
 
-    @if (!(loading$ | async) && ((cases$ | async)?.length ?? 0) === 0) {
-      <p class="muted empty">No test cases yet.</p>
-    }
+      @if (!(loading$ | async) && ((cases$ | async)?.length ?? 0) === 0) {
+        <app-empty-state
+          icon="assignment"
+          title="No test cases yet"
+          hint="Add your first test case to start building test suites.">
+          @if (canEdit()) {
+            <button mat-stroked-button color="primary" [routerLink]="['/projects', projectId(), 'cases', 'new']">
+              <mat-icon>add</mat-icon> Add case
+            </button>
+          }
+        </app-empty-state>
+      }
 
     <mat-paginator
       [length]="(total$ | async) ?? 0"
@@ -166,11 +181,13 @@ export class CaseListComponent implements OnInit {
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
   private readonly context = inject(ProjectContextStore);
+  private readonly confirmService = inject(ConfirmService);
 
   readonly suiteId = input<string | null>(null);
 
   readonly projectId = this.context.projectId;
   readonly canWrite = this.context.canWrite;
+  readonly chipClass = chipClass;
   readonly canEdit = computed(
     () => this.context.canManageRepository() && this.context.canWrite(),
   );
@@ -224,9 +241,19 @@ export class CaseListComponent implements OnInit {
 
   remove(testCase: TestCase): void {
     if (!this.canEdit()) return;
-    if (confirm(`Delete test case "${testCase.title}"?`)) {
-      this.store.dispatch(TestCaseActions.remove({ id: testCase.id }));
-    }
+    this.confirmService
+      .confirm({
+        title: 'Delete test case',
+        message: `Delete test case "${testCase.title}"?`,
+        confirmLabel: 'Delete',
+        danger: true,
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((accepted) => {
+        if (accepted) {
+          this.store.dispatch(TestCaseActions.remove({ id: testCase.id }));
+        }
+      });
   }
 
   move(testCase: TestCase): void {

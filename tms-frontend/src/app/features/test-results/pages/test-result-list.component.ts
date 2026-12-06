@@ -1,19 +1,30 @@
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { AsyncPipe, DatePipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { take } from 'rxjs';
 import { Store } from '@ngrx/store';
+import { Actions, ofType } from '@ngrx/effects';
 import { MatButtonModule } from '@angular/material/button';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatDialogModule } from '@angular/material/dialog';
 import { MatTableModule } from '@angular/material/table';
 import { TestRunService } from '../../../core/api/test-run.service';
+import { RunSummaryService } from '../../../core/api/run-summary.service';
+import { TestCaseDirectoryService } from '../../../core/api/test-case-directory.service';
+import { UserDirectoryService } from '../../../core/api/user-directory.service';
+import { EMPTY_RUN_SUMMARY, RunSummary } from '../../../core/models/run-summary.model';
 import { TestResult } from '../../../core/models/test-result.model';
 import { TestRun } from '../../../core/models/test-run.model';
+import { RunSummaryComponent } from '../../../shared/run-summary/run-summary.component';
+import { EmptyStateComponent } from '../../../shared/empty-state/empty-state.component';
+import { ListSkeletonComponent } from '../../../shared/skeleton/list-skeleton.component';
+import { chipClass } from '../../../shared/status-chip/chip.util';
+import { ConfirmService } from '../../../shared/confirm/confirm.service';
 import { ProjectContextStore } from '../../projects/project-shell/project-context.store';
 import { TestResultActions } from '../store/test-result.actions';
 import {
@@ -39,6 +50,10 @@ import {
     MatIconModule,
     MatProgressSpinnerModule,
     MatChipsModule,
+    MatDialogModule,
+    RunSummaryComponent,
+    EmptyStateComponent,
+    ListSkeletonComponent,
   ],
   template: `
     @if (runId(); as runId) {
@@ -49,7 +64,7 @@ import {
             <div class="run">
               <span class="muted">Run:</span>
               <a [routerLink]="['/projects', projectId(), 'runs', runId]">{{ run.name }}</a>
-              <mat-chip [highlighted]="run.status === 'IN_PROGRESS'">{{ run.status }}</mat-chip>
+              <span [class]="chipClass(run.status)">{{ run.status }}</span>
             </div>
           }
         </div>
@@ -68,6 +83,8 @@ import {
         </div>
       </div>
 
+      <app-run-summary [summary]="summary()" />
+
       @if (!canWrite()) {
         <p class="notice">
           Project is <strong>ARCHIVED</strong> — results are read-only.
@@ -82,19 +99,19 @@ import {
       }
 
       @if (loading$ | async) {
-        <mat-progress-spinner mode="indeterminate" diameter="40" />
+        <app-list-skeleton [rows]="12" />
       }
 
       <table mat-table [dataSource]="(results$ | async) ?? []" class="mat-elevation-z2">
         <ng-container matColumnDef="testCaseId">
           <th mat-header-cell *matHeaderCellDef>Test case</th>
-          <td mat-cell *matCellDef="let r"><code>{{ r.testCaseId }}</code></td>
+          <td mat-cell *matCellDef="let r">{{ caseTitle(r.testCaseId) }}</td>
         </ng-container>
 
         <ng-container matColumnDef="status">
           <th mat-header-cell *matHeaderCellDef>Status</th>
           <td mat-cell *matCellDef="let r">
-            <mat-chip [highlighted]="r.status === 'PASSED'">{{ r.status }}</mat-chip>
+            <span [class]="chipClass(r.status)">{{ r.status }}</span>
           </td>
         </ng-container>
 
@@ -107,7 +124,7 @@ import {
 
         <ng-container matColumnDef="executedById">
           <th mat-header-cell *matHeaderCellDef>Executed by</th>
-          <td mat-cell *matCellDef="let r"><code>{{ r.executedById ?? '—' }}</code></td>
+          <td mat-cell *matCellDef="let r">{{ userName(r.executedById) }}</td>
         </ng-container>
 
         <ng-container matColumnDef="executedAt">
@@ -148,7 +165,10 @@ import {
       </table>
 
       @if (!(loading$ | async) && ((results$ | async)?.length ?? 0) === 0) {
-        <p class="muted empty">No results yet.</p>
+        <app-empty-state
+          icon="checklist"
+          title="No results yet"
+          hint="Click 'Add result' to record the first test outcome." />
       }
 
       <mat-paginator
@@ -197,6 +217,11 @@ export class TestResultListComponent implements OnInit {
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
   private readonly context = inject(ProjectContextStore);
+  private readonly actions$ = inject(Actions);
+  private readonly summaryApi = inject(RunSummaryService);
+  private readonly confirmService = inject(ConfirmService);
+  private readonly caseDirectory = inject(TestCaseDirectoryService);
+  private readonly userDirectory = inject(UserDirectoryService);
 
   readonly results$ = this.store.select(selectAllTestResults);
   readonly loading$ = this.store.select(selectTestResultsLoading);
@@ -205,10 +230,22 @@ export class TestResultListComponent implements OnInit {
   /** Снимок загруженной страницы — для `existingTestCaseIds` в диалоге. */
   private readonly allResults = this.store.selectSignal(selectAllTestResults);
 
+  /** Подтягивает названия кейсов и имена исполнителей для загруженной страницы. */
+  private readonly resolveNames = effect(() => {
+    const rows = this.allResults();
+    this.caseDirectory.resolve(rows.map((r) => r.testCaseId));
+    this.userDirectory.resolve(rows.map((r) => r.executedById));
+  });
+
+  readonly caseTitle = this.caseDirectory.title.bind(this.caseDirectory);
+  readonly userName = this.userDirectory.displayName.bind(this.userDirectory);
+
   readonly projectId = this.context.projectId;
   readonly testRun = signal<TestRun | null>(null);
   readonly runId = signal<string | null>(null);
   readonly canWrite = this.context.canWrite;
+  readonly chipClass = chipClass;
+  readonly summary = signal<RunSummary>(EMPTY_RUN_SUMMARY);
 
   /**
    * Права (`canExecuteResults` + проект ACTIVE) и доменное состояние прогона
@@ -238,17 +275,30 @@ export class TestResultListComponent implements OnInit {
       this.runId.set(runId);
       this.testRun.set(null);
       this.pageIndex = 0;
+      this.summary.set(EMPTY_RUN_SUMMARY);
 
       if (!runId) return;
 
       this.loadTestRun(runId);
       this.load(0, this.pageSize);
+      this.refreshSummary(runId);
     });
+
+    // Удаление результата меняет статистику — перечитываем.
+    this.actions$
+      .pipe(
+        ofType(TestResultActions.deleteSuccess),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => {
+        const runId = this.runId();
+        if (runId) this.refreshSummary(runId);
+      });
   }
 
   onPage(e: PageEvent): void {
     this.pageSize = e.pageSize;
-    this.load(e.pageIndex, e.pageSize);
+    this.load(e.pageIndex, this.pageSize);
   }
 
   addResult(): void {
@@ -278,9 +328,19 @@ export class TestResultListComponent implements OnInit {
 
   remove(result: TestResult): void {
     if (!this.canEdit()) return;
-    if (confirm('Delete this test result?')) {
-      this.store.dispatch(TestResultActions.delete({ id: result.id }));
-    }
+    this.confirmService
+      .confirm({
+        title: 'Delete result',
+        message: 'Delete this test result?',
+        confirmLabel: 'Delete',
+        danger: true,
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((accepted) => {
+        if (accepted) {
+          this.store.dispatch(TestResultActions.delete({ id: result.id }));
+        }
+      });
   }
 
   private loadTestRun(id: string): void {
@@ -320,7 +380,16 @@ export class TestResultListComponent implements OnInit {
       .subscribe((changed) => {
         if (changed) {
           this.load(this.pageIndex, this.pageSize);
+          const runId = this.runId();
+          if (runId) this.refreshSummary(runId);
         }
       });
+  }
+
+  private refreshSummary(testRunId: string): void {
+    this.summaryApi.load(testRunId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (summary) => this.summary.set(summary),
+      error: () => this.summary.set(EMPTY_RUN_SUMMARY),
+    });
   }
 }

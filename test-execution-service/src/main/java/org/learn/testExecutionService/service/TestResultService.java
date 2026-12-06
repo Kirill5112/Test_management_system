@@ -6,6 +6,7 @@ import org.learn.enums.ErrorCode;
 import org.learn.enums.TestResultStatus;
 import org.learn.enums.TestRunStatus;
 import org.learn.exception.*;
+import org.learn.dto.RunSummaryResponse;
 import org.learn.testExecutionService.client.TestCaseClient;
 import org.learn.testExecutionService.client.UserClient;
 import org.learn.testExecutionService.dto.testresult.TestResultCreateRequest;
@@ -67,6 +68,27 @@ public class TestResultService {
                 ? testResultRepository.findByTestRunId(testRunId, pageable)
                 : testResultRepository.findByTestRunIdAndStatus(testRunId, status, pageable);
         return page.map(testResultMapper::toResponse);
+    }
+
+    /**
+     * Агрегированная статистика прогона (Б-15): сервер считает распределение
+     * по статусам, клиент не выгружает все результаты.
+     *
+     * <p>Пять count-запросов по индексу {@code (test_run_id)} дешевле, чем
+     * выгрузка страниц результатов на клиент; при необходимости сворачиваются
+     * в один {@code GROUP BY} без изменения контракта.
+     */
+    @Transactional(readOnly = true)
+    public RunSummaryResponse summary(UUID testRunId) {
+        if (!testRunRepository.existsById(testRunId)) {
+            throw new ResourceNotFoundException(ErrorCode.TEST_RUN_NOT_FOUND, "TestRun not found: " + testRunId);
+        }
+        return new RunSummaryResponse(
+                testResultRepository.countByTestRunId(testRunId),
+                testResultRepository.countByTestRunIdAndStatus(testRunId, TestResultStatus.PASSED),
+                testResultRepository.countByTestRunIdAndStatus(testRunId, TestResultStatus.FAILED),
+                testResultRepository.countByTestRunIdAndStatus(testRunId, TestResultStatus.BLOCKED),
+                testResultRepository.countByTestRunIdAndStatus(testRunId, TestResultStatus.SKIPPED));
     }
 
     @Transactional(readOnly = true)

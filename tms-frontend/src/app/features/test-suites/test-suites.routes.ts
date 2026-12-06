@@ -9,11 +9,13 @@ export const TEST_SUITES_ROUTES: Routes = [
   {
     path: '',
     pathMatch: 'full',
+    title: 'Test suites',
     loadComponent: () =>
       import('./pages/suite-tree.component').then(m => m.SuiteTreeComponent),
   },
   {
     path: ':suiteId',
+    title: 'Test suites',
     loadComponent: () =>
       import('./pages/suite-tree.component').then(m => m.SuiteTreeComponent),
   },

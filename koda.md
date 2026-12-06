@@ -1,6 +1,6 @@
 # koda.md — рабочая память по проекту TMS
 
-> Личные заметки ассистента: карта репозитория, фактическое состояние кода, расхождения с `docs/v2`, известные баги фронта, команды. Источник истины по требованиям — `docs/v2/*.md` (**10 конспектов**; Конспект 6 — дизайн фронта: project-centric IA, доступ по участникам проекта, четыре шва под авторизацию; 7/8/9/10 — итоги волн 0/1/2/3). Здесь — то, что проверено в коде.
+> Личные заметки ассистента: карта репозитория, фактическое состояние кода, расхождения с `docs/v2`, известные баги фронта, команды. Источник истины по требованиям — `docs/v2/*.md` (**11 конспектов**; Конспект 6 — дизайн фронта: project-centric IA, доступ по участникам проекта, четыре шва под авторизацию; 7/8/9/10/11 — итоги волн 0/1/2/3/4). Здесь — то, что проверено в коде.
 
 ## 1. Что это за проект
 
@@ -21,7 +21,7 @@ test-repository-service — :8081, схема test_repository, пакет org.le
 test-execution-service  — :8082, схема test_execution, пакет org.learn.testExecutionService.*
 tms-frontend/           — Angular 22, отдельный npm-проект (НЕ maven-модуль)
 docker-compose.yml      — Postgres 18 (:5432), Kafka (:9092), Kafka UI (:8090)
-docs/v1/, docs/v2/      — v2 актуальны (10 конспектов)
+docs/v1/, docs/v2/      — v2 актуальны (11 конспектов)
 ```
 
 **Бэкенд рабочий.** Небольшие правки допускаются, но **только после согласования с пользователем** (список — §10). Основная работа — Angular-фронт.
@@ -60,7 +60,7 @@ docs/v1/, docs/v2/      — v2 актуальны (10 конспектов)
 | `/test-cases` | `projectId`, `suiteId` | **работает (Б-4/Б-13 закрыты 03.12.2026):** приоритет у `projectId`; фронт не слать оба сразу |
 | `/project-members` | `projectId`, `userId` | **работает (Б-1 закрыт 01.12.2026):** derived-запросы по `id.projectId`/`id.userId` |
 | `/test-runs` | `projectId`, `status` | ок |
-| `/test-results` | `testRunId` (обязателен), `status` | ок |
+| `/test-results` | `testRunId` (обязателен), `status` | ок; статистика — `GET /test-results/summary?testRunId=` (Б-15, `RunSummaryResponse`) |
 | `/bug-reports` | `projectId`, `status`, `severity`, `assigneeId`, `reporterId` | ок |
 | `/users` | — | нет `search`/`role`/`active` (Б-2) |
 
@@ -104,6 +104,7 @@ docs/v1/, docs/v2/      — v2 актуальны (10 конспектов)
 14. **Волна 1 реализована (01.12.2026):** фича `users` (`/administration/users`: список/форма/диалог смены пароля, SpringPage, деактивация = `active:false` без удаления); фича `project-members` (`/projects/:projectId/members`: составной ключ `${projectId}:${userId}`, просмотр для любого участника (`canViewMembers`), добавление/роль/удаление — только `canManageMembers`, owner без кнопки удаления, обход Б-3 через `UserService.getById` + кэш); `UserPickerComponent` (shared/pickers, CVA, `excludedUserIds`, size:100 + локальный фильтр, TODO Б-2); guard просмотра `projectMembersGuard` (в волне 2 переименован в `projectViewGuard`); заглушка MANAGER убрана; тихий 404 membership в интерсепторе; Users включён в сайдбар. Экран участников и capabilities задействованы в ручном E2E волны 2.
 15. **Волна 2 (TestSuites + TestCases + TestCasePicker) реализована и протестирована (03.12.2026):** бэкенд Б-12/Б-13/Б-4/Б-14; экран `/projects/:projectId/suites` (дерево `MatTreeFlatDataSource`, создание корневых и дочерних наборов, переименование, удаление с каскадом); экраны кейсов `/projects/:projectId/cases` (список, создание, `:caseId`, `:caseId/edit`, `FormArray` шагов, перестановка значениями без `removeAt/insert`); `TestCasePickerComponent` (CVA, `projectId`, `excludedTestCaseIds`, локальный фильтр) заменён UUID-инпут в форме результата; сторы `testSuites` и `testCases` на pathless-родителе; `projectViewGuard` на всех проектных экранах; пункт Suites в shell, ссылки Suites/All cases в Overview.
 16. **Волна 3 (BugReports) реализована и протестирована (05.12.2026):** бэкенд — правка `BugReportService.applyResolvedAt` (сброс `resolvedAt` при статусе вне RESOLVED/CLOSED, переоткрытие больше не хранит старую дату) + `ProjectMemberClient.checkMembership` (Б-7 закрыт); экран `/projects/:projectId/bugs` — **состояние списка целиком в query params** (`status`, `severity`, `assignee`, `mine`, `sort`, `page`, `size`): компонент читает `route.queryParamMap` и меняет URL только через `router.navigate(..., {replaceUrl: true})`, поэтому deep link/F5/«Назад» работают бесплатно; серверная сортировка через `MatSort` (колонки = поля сущности); форма `new`/`:bugId/edit` (status только при правке); детали `:bugId` со ссылкой на прогон результата; `ProjectMemberPickerComponent` (CVA, только участники проекта — фронт + бэкенд проверяют); `UserDirectoryService` — кэш профилей (обход Б-3, используется и пикером, и списком, и деталями); кнопка «Report bug» у FAILED-результата → `/bugs/new?testResultId=` с предзаполнением заголовка из названия кейса и описания из `actualResult`/`comment`. Пункт Bugs в shell (после Runs) и ссылка в Overview.
+17. **Волна 4 (статистика прогона + UX-полировка + budget) реализована (06.12.2026):** бэкенд Б-15 — `RunSummaryResponse {total, passed, failed, blocked, skipped}` в `tms-common`, `TestResultService.summary` (5× `count*`), `GET /test-results/summary?testRunId=` (объявлен до `/{id}`); `RunSummaryService` + `RunSummaryComponent` (полоса распределения, «Passed X of Y (Z %)», чипы) — карточка на деталях прогона (перезагрузка на start/complete/abort) и на экране результатов (после диалога и `deleteSuccess`); Overview — 4 счётчика через `size:1` + `totalElements`; `ConfirmService` вместо 9 нативных `confirm()`; `EmptyStateComponent` на 9 экранах; `ListSkeletonComponent` + shimmer в `styles.scss` вместо спиннеров на 10 экранах; `TestCaseDirectoryService` (название кейса в результатах и в плашке формы бага) и `UserDirectoryService` (Created by / Executed by / Owner / Created by в кейсе); `chipClass()` + классы `.chip-*` в 6 экранах; `NotificationService` (snackbar) на success-actions runs/results/bugs, `test-run.effects` переведён на функциональные; `TmsTitleStrategy` → «TMS · <title>»; budget initial 800 kB / 1.2 MB — сборка без warning (753.83 kB).
 
 ### 5.2. Что осталось / известно
 
@@ -111,9 +112,9 @@ docs/v1/, docs/v2/      — v2 актуальны (10 конспектов)
 - `Settings` не управляет участниками — для этого есть отдельный экран `Members` (волна 1).
 - Нет авторизации (JWT) — `CurrentUserService` пока заглушка (`devUserId`); capabilities `ProjectContextStore` считаются реально из membership + owner.
 - **`environment.devUserId` должен быть реальным UUID из `users`:** бэкенд валидирует `createdById` прогона и `executedById` результата (`USER_NOT_FOUND`). Для проекта не критично — `ownerId` не валидируется (Б-5). Capabilities membership вычисляется реально (волны 1–2).
-- Effects: `projects`/`test-results` — функциональные, `test-runs` — класс `@Injectable()` (унифицировать позже).
-- `npm run build`: warning по budget initial (752 kB > 500 kB) — не ошибка.
-- UI-тексты местами на английском; подтверждения через `confirm()`.
+- Effects: все фичи на функциональных эффектах (волна 4 унифицировала `test-runs`).
+- `npm run build`: budget initial поднят до 800 kB / 1.2 MB (волна 4), сборка без warning; факт — 753.83 kB.
+- UI-тексты местами на английском; подтверждения — через `ConfirmService` (нативных `confirm()` не осталось).
 - `steps[]` в JSONB: `order` проставляется как `index + 1` при отправке. Перестановка в UI — обмен значений через `patchValue` (без `removeAt/insert`, который ломает привязку `formControlName` в Angular 22).
 
 ## 6. Правила, которые соблюдаем
@@ -165,7 +166,6 @@ curl -s http://localhost:8080/api/execution/actuator/health
 - Testcontainers IT скипаются: Docker Desktop 4.99 vs Testcontainers 1.20.4 (лечится обновлением до 1.21.x). Не блокирует фронт.
 - `JAVA_TOOL_OPTIONS=-Dfile.encoding=IBM866` в env — портит кириллицу в логах Maven.
 - Авторизация: **Gateway + Spring Security + JWT**; `ADMIN` вне MVP; затем Micrometer/Prometheus/Grafana/Tracing.
-- budget initial в `angular.json`; унификация effects на функциональные.
 
 ## 9. План работ (фронт, волны)
 
@@ -175,10 +175,10 @@ curl -s http://localhost:8080/api/execution/actuator/health
 | **1** | **выполнено и протестировано (01.12.2026):** `Users` (Administration) + `ProjectMembers` + `UserPicker`; реальный membership в `ProjectContextStore` | Б-1 закрыт; обходы Б-2/Б-3 |
 | **2** | **выполнено и протестировано (03.12.2026):** `TestSuites` (дерево) + `TestCases` (список/форма/деталь) + `TestCasePicker` (замена UUID-инпута); сторы на pathless-родителе; `projectViewGuard` | Б-12/Б-13/Б-4/Б-14 закрыты |
 | 3 | **реализовано и протестировано (05.12.2026):** `BugReports` (список с URL-состоянием, форма, детали) + «failed result → bug» + `ProjectMemberPicker` + `UserDirectoryService` | не нужен (одна правка `resolvedAt`, Б-7 закрыт `ProjectMemberClient`) |
-| 4 | Статистика прогона, UX-полировка, budget | не нужен |
+| 4 | **реализовано (06.12.2026):** статистика прогона (`RunSummaryComponent` на прогоне и результатах, счётчики Overview), `ConfirmService`, empty state, скелетоны, имена вместо UUID, статус-чипы, snackbar, заголовки вкладок, budget 800 kB | Б-15 закрыт (`GET /test-results/summary`) |
 | 5 | Авторизация: login, JWT-интерсептор, guards, реальные capabilities | Spring Security + JWT |
 
-Волна 0 обязательна первой: перенос маршрутов после постройки четырёх фич — самая дорогая переделка. **Следующая — волна 4 (статистика прогона, UX-полировка, budget).**
+Волна 0 обязательна первой: перенос маршрутов после постройки четырёх фич — самая дорогая переделка. **Следующая — волна 5 (авторизация); волна 4 ждёт ручного E2E по чек-листу Конспекта 11 §11.2.**
 
 ## 10. Гэпы бэкенда (каждый — отдельный запрос на согласование)
 
@@ -198,6 +198,7 @@ curl -s http://localhost:8080/api/execution/actuator/health
 | Б-12 | `/test-suites` игнорирует `projectId`/`parentSuiteId` | **закрыт 03.12.2026** |
 | Б-13 | `/test-cases` игнорирует `suiteId` | **закрыт 03.12.2026** |
 | Б-14 | Нет перемещения кейса между наборами | **закрыт 03.12.2026** (PATCH /{id}/suite) |
+| Б-15 | Нет серверной агрегации статистики прогона (клиенту пришлось бы качать все результаты) | **закрыт 06.12.2026** (`RunSummaryResponse` + `GET /test-results/summary?testRunId=`, 5× `count*`) |
 
 ## 11. Швы под авторизацию (кратко; детали — Конспект 6)
 

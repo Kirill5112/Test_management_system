@@ -10,7 +10,7 @@ import { MatTreeFlatDataSource, MatTreeFlattener, MatTreeModule } from '@angular
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatDialog } from '@angular/material/dialog';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { TestSuite } from '../../../core/models/test-suite.model';
 import { ProjectContextStore } from '../../projects/project-shell/project-context.store';
 import { CaseListComponent } from '../../test-cases/pages/case-list.component';
@@ -25,6 +25,9 @@ import {
   SuiteFormDialogComponent,
   SuiteFormDialogData,
 } from './suite-form-dialog.component';
+import { ConfirmService } from '../../../shared/confirm/confirm.service';
+import { EmptyStateComponent } from '../../../shared/empty-state/empty-state.component';
+import { ListSkeletonComponent } from '../../../shared/skeleton/list-skeleton.component';
 
 interface FlatSuiteNode {
   suite: TestSuite;
@@ -40,12 +43,8 @@ interface FlatSuiteNode {
   selector: 'app-suite-tree',
   standalone: true,
   imports: [
-    RouterLink,
-    MatTreeModule,
-    MatButtonModule,
-    MatIconModule,
-    MatProgressSpinnerModule,
-    CaseListComponent,
+    MatTreeModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule,
+    MatDialogModule, RouterLink, CaseListComponent, EmptyStateComponent, ListSkeletonComponent,
   ],
   template: `
     <div class="page-header">
@@ -67,11 +66,20 @@ interface FlatSuiteNode {
     <div class="layout">
       <aside class="tree-panel">
         @if (loading()) {
-          <mat-progress-spinner mode="indeterminate" diameter="32" />
+          <app-list-skeleton [rows]="8" />
         }
 
         @if (!loading() && suites().length === 0) {
-          <p class="muted empty">No suites yet.</p>
+          <app-empty-state
+            icon="account_tree"
+            title="No test suites yet"
+            hint="Create a root suite to group your test cases, then add child suites below it.">
+            @if (canEdit()) {
+              <button mat-stroked-button color="primary" (click)="createRoot()">
+                <mat-icon>create_new_folder</mat-icon> New suite
+              </button>
+            }
+          </app-empty-state>
         }
 
         <mat-tree [dataSource]="dataSource" [treeControl]="treeControl" class="tree">
@@ -197,6 +205,7 @@ export class SuiteTreeComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
+  private readonly confirmService = inject(ConfirmService);
   private readonly actions$ = inject(Actions);
   private readonly destroyRef = inject(DestroyRef);
   private readonly context = inject(ProjectContextStore);
@@ -300,23 +309,33 @@ export class SuiteTreeComponent implements OnInit {
       ? `Delete suite "${suite.name}"? ${nestedCount} nested suite(s) and all their test cases will be permanently deleted.`
       : `Delete suite "${suite.name}" and all its test cases?`;
 
-    if (!confirm(message)) return;
+    this.confirmService
+      .confirm({
+        title: 'Delete suite',
+        message,
+        confirmLabel: 'Delete',
+        danger: true,
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((accepted) => {
+        if (!accepted) return;
 
-    this.actions$
-      .pipe(
-        ofType(TestSuiteActions.removeSuccess, TestSuiteActions.removeFailure),
-        take(1),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe(action => {
-        if (action.type !== TestSuiteActions.removeSuccess.type) return;
-        const selected = this.selectedSuiteId();
-        if (selected && subtreeIds.includes(selected)) {
-          void this.router.navigate(['/projects', projectId, 'suites']);
-        }
+        this.actions$
+          .pipe(
+            ofType(TestSuiteActions.removeSuccess, TestSuiteActions.removeFailure),
+            take(1),
+            takeUntilDestroyed(this.destroyRef),
+          )
+          .subscribe(action => {
+            if (action.type !== TestSuiteActions.removeSuccess.type) return;
+            const selected = this.selectedSuiteId();
+            if (selected && subtreeIds.includes(selected)) {
+              void this.router.navigate(['/projects', projectId, 'suites']);
+            }
+          });
+
+        this.store.dispatch(TestSuiteActions.remove({ id: suite.id }));
       });
-
-    this.store.dispatch(TestSuiteActions.remove({ id: suite.id }));
   }
 
   private load(projectId: string): void {

@@ -22,6 +22,9 @@ import {
 } from '../../../core/models/bug-report.model';
 import { ProjectContextStore } from '../../projects/project-shell/project-context.store';
 import { ProjectMemberPickerComponent } from '../../../shared/pickers/project-member-picker/project-member-picker.component';
+import { EmptyStateComponent } from '../../../shared/empty-state/empty-state.component';
+import { ListSkeletonComponent } from '../../../shared/skeleton/list-skeleton.component';
+import { chipClass } from '../../../shared/status-chip/chip.util';
 import { BugReportActions } from '../store/bug-report.actions';
 import {
   selectAllBugReports, selectBugReportsLoading, selectBugReportsTotal,
@@ -53,6 +56,8 @@ const DEFAULT_VIEW: BugListView = {
     MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatChipsModule,
     MatFormFieldModule, MatSelectModule, MatCheckboxModule,
     ProjectMemberPickerComponent,
+    EmptyStateComponent,
+    ListSkeletonComponent,
   ],
   template: `
     <div class="page-header">
@@ -110,7 +115,7 @@ const DEFAULT_VIEW: BugListView = {
     </div>
 
     @if (loading$ | async) {
-      <mat-progress-spinner mode="indeterminate" diameter="40" />
+      <app-list-skeleton [rows]="12" />
     }
 
     <table
@@ -133,18 +138,14 @@ const DEFAULT_VIEW: BugListView = {
       <ng-container matColumnDef="status">
         <th mat-header-cell mat-sort-header *matHeaderCellDef>Status</th>
         <td mat-cell *matCellDef="let b">
-          <mat-chip [highlighted]="b.status === 'OPEN' || b.status === 'IN_PROGRESS'">
-            {{ b.status }}
-          </mat-chip>
+          <span [class]="chipClass(b.status)">{{ b.status }}</span>
         </td>
       </ng-container>
 
       <ng-container matColumnDef="severity">
         <th mat-header-cell mat-sort-header *matHeaderCellDef>Severity</th>
         <td mat-cell *matCellDef="let b">
-          <mat-chip [highlighted]="b.severity === 'BLOCKER' || b.severity === 'CRITICAL'">
-            {{ b.severity }}
-          </mat-chip>
+          <span [class]="chipClass(b.severity)">{{ b.severity }}</span>
         </td>
       </ng-container>
 
@@ -189,9 +190,10 @@ const DEFAULT_VIEW: BugListView = {
     </table>
 
     @if (!(loading$ | async) && ((bugs$ | async)?.length ?? 0) === 0) {
-      <p class="muted empty">
-        {{ hasFilters() ? 'No bugs match the current filters.' : 'No bugs reported yet.' }}
-      </p>
+      <app-empty-state
+        [icon]="hasFilters() ? 'filter_alt_off' : 'bug_report'"
+        [title]="hasFilters() ? 'No bugs match the current filters.' : 'No bugs reported yet.'"
+        [hint]="hasFilters() ? 'Try adjusting or resetting the filters.' : 'Click \\'Report bug\\' on a failed test result to create the first one.'" />
     }
 
     <mat-paginator
@@ -245,6 +247,7 @@ export class BugListComponent implements OnInit {
 
   readonly projectId = this.context.projectId;
   readonly canWrite = this.context.canWrite;
+  readonly chipClass = chipClass;
   readonly view = signal<BugListView>(DEFAULT_VIEW);
 
   readonly canEdit = () => this.context.canManageBugs() && this.context.canWrite();

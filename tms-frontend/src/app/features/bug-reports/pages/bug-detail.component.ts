@@ -6,10 +6,13 @@ import { take } from 'rxjs';
 import { Store } from '@ngrx/store';
 import { Actions, ofType } from '@ngrx/effects';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialogModule } from '@angular/material/dialog';
 import { MatCardModule } from '@angular/material/card';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { ListSkeletonComponent } from '../../../shared/skeleton/list-skeleton.component';
+import { chipClass } from '../../../shared/status-chip/chip.util';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { TestResultService } from '../../../core/api/test-result.service';
 import { UserDirectoryService } from '../../../core/api/user-directory.service';
@@ -19,6 +22,7 @@ import { BugReportActions } from '../store/bug-report.actions';
 import {
   selectBugReportsLoading, selectSelectedBugReport,
 } from '../store/bug-report.selectors';
+import { ConfirmService } from '../../../shared/confirm/confirm.service';
 
 /**
  * Детали бага. Связь с прогоном — через результат: `testResultId` →
@@ -28,12 +32,13 @@ import {
   selector: 'app-bug-detail',
   standalone: true,
   imports: [
-    AsyncPipe, DatePipe, RouterLink, MatButtonModule, MatCardModule, MatChipsModule,
+    AsyncPipe, DatePipe, RouterLink, MatButtonModule, MatDialogModule, MatCardModule, MatChipsModule,
     MatIconModule, MatProgressSpinnerModule,
+    ListSkeletonComponent,
   ],
   template: `
     @if (loading$ | async) {
-      <mat-progress-spinner mode="indeterminate" diameter="40" />
+      <app-list-skeleton [block]="true" />
     }
 
     @if (bug(); as b) {
@@ -41,11 +46,9 @@ import {
         <div>
           <h1 class="page-title">{{ b.title }}</h1>
           <div class="chips">
-            <mat-chip [highlighted]="isOpen()">{{ b.status }}</mat-chip>
-            <mat-chip [highlighted]="b.severity === 'BLOCKER' || b.severity === 'CRITICAL'">
-              {{ b.severity }}
-            </mat-chip>
-            <mat-chip>Priority: {{ b.priority }}</mat-chip>
+            <span [class]="chipClass(b.status)">{{ b.status }}</span>
+            <span [class]="chipClass(b.severity)">{{ b.severity }}</span>
+            <span [class]="chipClass(b.priority)">Priority: {{ b.priority }}</span>
           </div>
         </div>
 
@@ -149,7 +152,9 @@ export class BugDetailComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly resultApi = inject(TestResultService);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly confirmService = inject(ConfirmService);
   readonly directory = inject(UserDirectoryService);
+  readonly chipClass = chipClass;
 
   private readonly context = inject(ProjectContextStore);
 
@@ -195,14 +200,19 @@ export class BugDetailComponent implements OnInit {
 
   remove(bug: BugReport): void {
     if (!this.canEdit()) return;
-    if (confirm(`Delete bug "${bug.title}"?`)) {
-      this.store.dispatch(BugReportActions.remove({ id: bug.id }));
-    }
-  }
-
-  isOpen(): boolean {
-    const status = this.bug()?.status;
-    return status === 'OPEN' || status === 'IN_PROGRESS';
+    this.confirmService
+      .confirm({
+        title: 'Delete bug',
+        message: `Delete bug "${bug.title}"?`,
+        confirmLabel: 'Delete',
+        danger: true,
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((accepted) => {
+        if (accepted) {
+          this.store.dispatch(BugReportActions.remove({ id: bug.id }));
+        }
+      });
   }
 
   /** `resolvedAt` имеет смысл только у RESOLVED/CLOSED: в других статусах сервер его обнуляет. */

@@ -11,6 +11,7 @@ import { projectMemberEffects } from './store/project-member.effects';
 export const PROJECT_MEMBERS_ROUTES: Routes = [
   {
     path: '',
+    title: 'Members',
     providers: [
       provideState({ name: projectMemberFeature.name, reducer: projectMemberFeature.reducer }),
       provideEffects(projectMemberEffects),

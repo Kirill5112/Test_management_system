@@ -48,7 +48,11 @@ import { BugReportActions } from '../store/bug-report.actions';
     @if (linkedRunId(); as runId) {
       <p class="notice linked">
         <mat-icon>link</mat-icon>
-        Created from a failed test result —
+        Created from a failed test result
+        @if (linkedCaseTitle(); as caseTitle) {
+          «{{ caseTitle }}»
+        }
+        —
         <a [routerLink]="['/projects', projectId(), 'runs', runId, 'results']">test results</a>
       </p>
     }
@@ -167,6 +171,8 @@ export class BugFormComponent implements OnInit {
   readonly submitting = signal(false);
   /** Прогон результата, из которого пришли в форму (`?testResultId=`). */
   readonly linkedRunId = signal<string | null>(null);
+  /** Название кейса результата — чтобы плашка не показывала UUID. */
+  readonly linkedCaseTitle = signal<string | null>(null);
 
   readonly form = this.fb.group({
     title: this.fb.nonNullable.control('', [Validators.required, Validators.maxLength(255)]),
@@ -282,20 +288,33 @@ export class BugFormComponent implements OnInit {
     ).subscribe({
       next: ({ result, testCase }) => {
         this.linkedRunId.set(result.testRunId);
+        this.linkedCaseTitle.set(testCase.title);
         this.form.patchValue({
           title: `[${testCase.title}] `.slice(0, 255),
           description: this.descriptionFromResult(result.actualResult, result.comment),
         });
       },
       // Результат мог быть удалён — заполняем форму вручную, ссылку не показываем.
-      error: () => this.linkedRunId.set(null),
+      error: () => {
+        this.linkedRunId.set(null);
+        this.linkedCaseTitle.set(null);
+      },
     });
   }
 
   private linkedFromResult(testResultId: string): void {
     this.resultApi.getById(testResultId).pipe(take(1)).subscribe({
-      next: (result) => this.linkedRunId.set(result.testRunId),
-      error: () => this.linkedRunId.set(null),
+      next: (result) => {
+        this.linkedRunId.set(result.testRunId);
+        this.caseApi.getById(result.testCaseId).pipe(take(1)).subscribe({
+          next: (testCase) => this.linkedCaseTitle.set(testCase.title),
+          error: () => this.linkedCaseTitle.set(null),
+        });
+      },
+      error: () => {
+        this.linkedRunId.set(null);
+        this.linkedCaseTitle.set(null);
+      },
     });
   }
 

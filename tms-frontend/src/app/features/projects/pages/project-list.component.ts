@@ -10,6 +10,8 @@ import {MatProgressSpinnerModule} from '@angular/material/progress-spinner';
 import {MatChipsModule} from '@angular/material/chips';
 import { ProjectsActions } from '../store/projects.actions';
 import {selectAllProjects, selectProjectsLoading, selectProjectsTotal} from '../store/projects.selectors';
+import { EmptyStateComponent } from '../../../shared/empty-state/empty-state.component';
+import { ListSkeletonComponent } from '../../../shared/skeleton/list-skeleton.component';
 
 @Component({
   selector: 'app-project-list',
@@ -18,6 +20,7 @@ import {selectAllProjects, selectProjectsLoading, selectProjectsTotal} from '../
     AsyncPipe, RouterLink,
     MatTableModule, MatPaginatorModule, MatButtonModule, MatIconModule,
     MatProgressSpinnerModule, MatChipsModule,
+    EmptyStateComponent, ListSkeletonComponent,
   ],
   template: `
     <div class="header">
@@ -29,7 +32,7 @@ import {selectAllProjects, selectProjectsLoading, selectProjectsTotal} from '../
     </div>
 
     @if (loading$ | async) {
-      <mat-progress-spinner mode="indeterminate" diameter="40"/>
+      <app-list-skeleton [rows]="12" />
     }
 
     <table mat-table [dataSource]="(projects$ | async) ?? []" class="mat-elevation-z2">
@@ -53,6 +56,17 @@ import {selectAllProjects, selectProjectsLoading, selectProjectsTotal} from '../
       <tr mat-header-row *matHeaderRowDef="cols"></tr>
       <tr mat-row *matRowDef="let row; columns: cols"></tr>
     </table>
+
+    @if (!(loading$ | async) && ((projects$ | async)?.length ?? 0) === 0) {
+      <app-empty-state
+        icon="workspaces"
+        title="No projects yet"
+        hint="Create your first project to organize test suites, cases and runs.">
+        <button mat-flat-button color="primary" routerLink="new">
+          <mat-icon>add</mat-icon> New project
+        </button>
+      </app-empty-state>
+    }
 
     <mat-paginator
       [length]="(total$ | async) ?? 0"

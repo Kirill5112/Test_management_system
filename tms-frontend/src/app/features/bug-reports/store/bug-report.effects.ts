@@ -1,8 +1,9 @@
 import { inject } from '@angular/core';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
-import { catchError, concatMap, map, of, switchMap } from 'rxjs';
+import { catchError, concatMap, map, of, switchMap, tap } from 'rxjs';
 import { BugReportService } from '../../../core/api/bug-report.service';
 import { ErrorResponse } from '../../../core/models/error-response.model';
+import { NotificationService } from '../../../shared/notify/notification.service';
 import { BugReportActions } from './bug-report.actions';
 
 const toError = (e: unknown): string =>
@@ -78,10 +79,34 @@ export const removeBugReport$ = createEffect(
   { functional: true },
 );
 
+/** Сообщения об успешных мутациях — ключ по типу action'а. */
+const MESSAGES: Record<string, string> = {
+  [BugReportActions.createSuccess.type]: 'Bug reported',
+  [BugReportActions.updateSuccess.type]: 'Bug updated',
+  [BugReportActions.removeSuccess.type]: 'Bug deleted',
+};
+
+export const notifyBugReport$ = createEffect(
+  (actions$ = inject(Actions), notify = inject(NotificationService)) =>
+    actions$.pipe(
+      ofType(
+        BugReportActions.createSuccess,
+        BugReportActions.updateSuccess,
+        BugReportActions.removeSuccess,
+      ),
+      tap((action) => {
+        const message = MESSAGES[action.type];
+        if (message) notify.success(message);
+      }),
+    ),
+  { functional: true, dispatch: false },
+);
+
 export const bugReportEffects = {
   loadBugReports$,
   loadBugReport$,
   createBugReport$,
   updateBugReport$,
   removeBugReport$,
+  notifyBugReport$,
 };

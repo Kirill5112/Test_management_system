@@ -2,6 +2,7 @@ package org.learn.testExecutionService.controller;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.learn.dto.RunSummaryResponse;
 import org.learn.enums.TestResultStatus;
 import org.learn.testExecutionService.dto.testresult.TestResultCreateRequest;
 import org.learn.testExecutionService.dto.testresult.TestResultResponse;
@@ -28,6 +29,11 @@ public class TestResultController {
     public ResponseEntity<TestResultResponse> create(@Valid @RequestBody TestResultCreateRequest request) {
         TestResultResponse created = testResultService.create(request);
         return ResponseEntity.created(URI.create("/test-results/" + created.id())).body(created);
+    }
+
+    @GetMapping("/summary")
+    public RunSummaryResponse summary(@RequestParam UUID testRunId) {
+        return testResultService.summary(testRunId);
     }
 
     @GetMapping
