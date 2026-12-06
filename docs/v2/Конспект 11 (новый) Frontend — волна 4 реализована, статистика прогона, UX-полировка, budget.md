@@ -246,6 +246,7 @@ tms-frontend/src/app/
 | 10 | Заголовки вкладок | `TMS · Projects`, `TMS · Test run`, `TMS · Bugs` … |
 | 11 | Создание/правка/удаление прогона, результата, бага | snackbar с текстом действия |
 | 12 | `ARCHIVED` проект | read-only баннеры, мутаций нет |
+| 13 | Открыть `/runs`, `/suites`, `/cases`, `/members`, `/settings`, `/administration/users` | **баг, исправлен 06.12.2026** — пустой экран на всех, кроме `overview` и `bugs`: `ConfirmService` без `@Injectable` (§12 п.9) |
 
 ---
 
@@ -259,3 +260,4 @@ tms-frontend/src/app/
 6. **`TitleStrategy.buildTitle` принимает `RouterStateSnapshot`** (`getResolvedTitleForRoute` — уже `ActivatedRouteSnapshot`); используем `buildTitle(snapshot)`.
 7. **Порядок полей класса важен** для `readonly chipClass = chipClass` и `effect`, ссылающихся на `inject(...)`-поля выше.
 8. **Ложные срабатывания IDE** (`CreatorsNotAllowedCheck` на `store.dispatch`, `ConditionallyDisallowActionCreator` на функциональных effects, «Unresolved variable») — `tsc` и `ng build` проходят. Не «лечить» приведениями типов.
+9. **Сервис без `@Injectable` — ошибка только в рантайме.** `ConfirmService` был объявлен как обычный класс (`export class ConfirmService` с `inject(MatDialog)`), `tsc` и `ng build` такое пропускают, а `inject(ConfirmService)` в компоненте падает `NullInjectorError` при первом рендере: экран пустой, и роутер остаётся в сломанном состоянии (следующие переходы тоже пустые, пока не откроешь работающий маршрут). Диагностика — по корреляции: падали ровно те экраны, что инжектят `ConfirmService` (`runs`, `suites`, `cases`, `members`, `settings`, `users`), а `overview` и `bug-list` (без него) работали. Лечение: `@Injectable({ providedIn: 'root' })`. Правило: **каждый `inject`-able класс в `shared/`/`core/` обязан иметь `@Injectable`** — проверять при создании, сборка это не поймает.

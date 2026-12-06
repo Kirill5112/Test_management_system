@@ -1,4 +1,4 @@
-import { inject } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { Observable, first } from 'rxjs';
 import { ConfirmDialogComponent } from './confirm-dialog.component';
@@ -7,6 +7,7 @@ import { ConfirmDialogComponent } from './confirm-dialog.component';
  * Универсальное подтверждение через MatDialog.
  * Заменяет нативный `confirm()` в девяти экранных местах.
  */
+@Injectable({ providedIn: 'root' })
 export class ConfirmService {
   private readonly dialog = inject(MatDialog);
 
