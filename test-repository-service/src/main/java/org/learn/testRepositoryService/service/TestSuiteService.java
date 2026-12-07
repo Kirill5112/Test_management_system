@@ -27,12 +27,14 @@ public class TestSuiteService {
     private final TestSuiteRepository suiteRepository;
     private final ProjectRepository projectRepository;
     private final TestSuiteMapper suiteMapper;
+    private final ProjectAccessService accessService;
 
     public TestSuiteResponse create(TestSuiteCreateRequest request) {
         if (!projectRepository.existsById(request.getProjectId())) {
             throw new ResourceNotFoundException(ErrorCode.PROJECT_NOT_FOUND,
                     "Project not found: " + request.getProjectId());
         }
+        accessService.requireRepositoryWrite(request.getProjectId());
         validateParentSuite(request.getProjectId(), request.getParentSuiteId(), null);
 
         TestSuite entity = suiteMapper.toEntity(request);
@@ -42,26 +44,33 @@ public class TestSuiteService {
 
     @Transactional(readOnly = true)
     public TestSuiteResponse getById(UUID id) {
-        return suiteMapper.toResponse(findById(id));
+        TestSuite suite = findById(id);
+        accessService.requireMember(suite.getProjectId());
+        return suiteMapper.toResponse(suite);
     }
 
     @Transactional(readOnly = true)
     public PageResponse<TestSuiteResponse> list(UUID projectId, UUID parentSuiteId,
                                                 Pageable pageable) {
+        if (projectId == null) {
+            throw new BadRequestException(
+                    ErrorCode.INVALID_REQUEST, "projectId is required");
+        }
+        accessService.requireMember(projectId);
+
         Page<TestSuite> page;
-        if (projectId != null && parentSuiteId != null) {
+        if (parentSuiteId != null) {
             page = suiteRepository.findAllByProjectIdAndParentSuiteId(
                     projectId, parentSuiteId, pageable);
-        } else if (projectId != null) {
-            page = suiteRepository.findAllByProjectId(projectId, pageable);
         } else {
-            page = suiteRepository.findAll(pageable);
+            page = suiteRepository.findAllByProjectId(projectId, pageable);
         }
         return PageResponse.of(page.map(suiteMapper::toResponse));
     }
 
     public TestSuiteResponse update(UUID id, TestSuiteUpdateRequest request) {
         TestSuite entity = findById(id);
+        accessService.requireRepositoryWrite(entity.getProjectId());
         validateParentSuite(entity.getProjectId(), request.getParentSuiteId(), id);
         suiteMapper.updateEntity(request, entity);
         TestSuite saved = suiteRepository.save(entity);
@@ -70,6 +79,7 @@ public class TestSuiteService {
 
     public void delete(UUID id) {
         TestSuite entity = findById(id);
+        accessService.requireRepositoryWrite(entity.getProjectId());
         suiteRepository.delete(entity);
     }
 

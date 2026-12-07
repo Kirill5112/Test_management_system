@@ -3,11 +3,13 @@ package org.learn.testRepositoryService.service;
 import lombok.RequiredArgsConstructor;
 import org.learn.dto.PageResponse;
 import org.learn.enums.ErrorCode;
+import org.learn.exception.BadRequestException;
 import org.learn.exception.ConflictException;
 import org.learn.exception.ResourceNotFoundException;
 import org.learn.testRepositoryService.dto.projectmember.ProjectMemberCreateRequest;
 import org.learn.testRepositoryService.dto.projectmember.ProjectMemberResponse;
 import org.learn.testRepositoryService.dto.projectmember.ProjectMemberUpdateRequest;
+import org.learn.testRepositoryService.entity.Project;
 import org.learn.testRepositoryService.entity.ProjectMember;
 import org.learn.testRepositoryService.domain.ProjectMemberId;
 import org.learn.testRepositoryService.mapper.ProjectMemberMapper;
@@ -86,6 +88,17 @@ public class ProjectMemberService {
 
     public void delete(UUID projectId, UUID userId) {
         ProjectMember entity = findById(projectId, userId);
+
+        // Owner обязан оставаться участником (авто-членство при создании проекта).
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        ErrorCode.PROJECT_NOT_FOUND, "Project not found: " + projectId));
+        if (userId.equals(project.getOwnerId())) {
+            throw new BadRequestException(
+                    ErrorCode.PROJECT_OWNER_CANNOT_BE_REMOVED,
+                    "Project owner cannot be removed from members");
+        }
+
         memberRepository.delete(entity);
     }
 

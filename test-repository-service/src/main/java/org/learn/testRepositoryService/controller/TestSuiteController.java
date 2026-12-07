@@ -17,6 +17,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import java.net.URI;
 import java.util.UUID;
 
+/** Проверки доступа — внутри {@link TestSuiteService} (там уже загружается сущность). */
 @RestController
 @RequestMapping("/test-suites")
 @RequiredArgsConstructor

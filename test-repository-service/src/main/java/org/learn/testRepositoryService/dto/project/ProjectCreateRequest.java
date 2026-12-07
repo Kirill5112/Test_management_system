@@ -1,11 +1,6 @@
 package org.learn.testRepositoryService.dto.project;
 
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
-
-import java.util.UUID;
+import jakarta.validation.constraints.*;
 
 public record ProjectCreateRequest(
         @NotBlank
@@ -18,8 +13,5 @@ public record ProjectCreateRequest(
         @Size(max = 255)
         String name,
 
-        String description,
-
-        @NotNull
-        UUID ownerId
+        String description
 ) {}

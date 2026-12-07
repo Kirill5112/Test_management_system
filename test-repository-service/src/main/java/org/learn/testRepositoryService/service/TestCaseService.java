@@ -6,6 +6,7 @@ import org.learn.enums.ErrorCode;
 import org.learn.enums.TestCaseStatus;
 import org.learn.exception.BadRequestException;
 import org.learn.exception.ResourceNotFoundException;
+import org.learn.security.CurrentUserHolder;
 import org.learn.testRepositoryService.dto.testcase.TestCaseCreateRequest;
 import org.learn.testRepositoryService.dto.testcase.TestCaseResponse;
 import org.learn.testRepositoryService.dto.testcase.TestCaseUpdateRequest;
@@ -14,7 +15,6 @@ import org.learn.testRepositoryService.entity.TestSuite;
 import org.learn.testRepositoryService.mapper.TestCaseMapper;
 import org.learn.testRepositoryService.repository.TestCaseRepository;
 import org.learn.testRepositoryService.repository.TestSuiteRepository;
-import org.learn.testRepositoryService.repository.UserRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -29,16 +29,15 @@ public class TestCaseService {
 
     private final TestCaseRepository testCaseRepository;
     private final TestSuiteRepository suiteRepository;
-    private final UserRepository userRepository;
     private final TestCaseMapper testCaseMapper;
+    private final ProjectAccessService accessService;
 
     public TestCaseResponse create(TestCaseCreateRequest request) {
-        validateSuiteExists(request.getSuiteId());
-        if (request.getCreatedById() != null) {
-            validateUserExists(request.getCreatedById());
-        }
+        TestSuite suite = validateSuiteExists(request.getSuiteId());
+        accessService.requireRepositoryWrite(suite.getProjectId());
 
         TestCase entity = testCaseMapper.toEntity(request);
+        entity.setCreatedById(CurrentUserHolder.require().id());
         if (entity.getStatus() == null) entity.setStatus(TestCaseStatus.DRAFT);
 
         TestCase saved = testCaseRepository.save(entity);
@@ -47,24 +46,31 @@ public class TestCaseService {
 
     @Transactional(readOnly = true)
     public TestCaseResponse getById(UUID id) {
-        return testCaseMapper.toResponse(findById(id));
+        TestCase testCase = findById(id);
+        accessService.requireMember(projectIdOf(testCase));
+        return testCaseMapper.toResponse(testCase);
     }
 
     @Transactional(readOnly = true)
     public PageResponse<TestCaseResponse> list(UUID projectId, UUID suiteId, Pageable pageable) {
         Page<TestCase> page;
         if (projectId != null) {
+            accessService.requireMember(projectId);
             page = testCaseRepository.findAllByProjectId(projectId, pageable);
         } else if (suiteId != null) {
+            TestSuite suite = validateSuiteExists(suiteId);
+            accessService.requireMember(suite.getProjectId());
             page = testCaseRepository.findAllBySuiteId(suiteId, pageable);
         } else {
-            page = testCaseRepository.findAll(pageable);
+            throw new BadRequestException(
+                    ErrorCode.INVALID_REQUEST, "projectId or suiteId is required");
         }
         return PageResponse.of(page.map(testCaseMapper::toResponse));
     }
 
     public TestCaseResponse update(UUID id, TestCaseUpdateRequest request) {
         TestCase entity = findById(id);
+        accessService.requireRepositoryWrite(projectIdOf(entity));
         testCaseMapper.updateEntity(request, entity);
         TestCase saved = testCaseRepository.save(entity);
         return testCaseMapper.toResponse(saved);
@@ -77,16 +83,11 @@ public class TestCaseService {
      */
     public TestCaseResponse move(UUID id, UUID targetSuiteId) {
         TestCase entity = findById(id);
-        TestSuite target = suiteRepository.findById(targetSuiteId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        ErrorCode.TEST_SUITE_NOT_FOUND,
-                        "Test suite not found: " + targetSuiteId));
+        TestSuite target = validateSuiteExists(targetSuiteId);
+        accessService.requireRepositoryWrite(target.getProjectId());
 
         if (!targetSuiteId.equals(entity.getSuiteId())) {
-            TestSuite current = suiteRepository.findById(entity.getSuiteId())
-                    .orElseThrow(() -> new ResourceNotFoundException(
-                            ErrorCode.TEST_SUITE_NOT_FOUND,
-                            "Test suite not found: " + entity.getSuiteId()));
+            TestSuite current = validateSuiteExists(entity.getSuiteId());
             if (!current.getProjectId().equals(target.getProjectId())) {
                 throw new BadRequestException(
                         ErrorCode.TEST_CASE_INVALID_SUITE,
@@ -101,6 +102,7 @@ public class TestCaseService {
 
     public void delete(UUID id) {
         TestCase entity = findById(id);
+        accessService.requireRepositoryWrite(projectIdOf(entity));
         testCaseRepository.delete(entity);
     }
 
@@ -111,19 +113,14 @@ public class TestCaseService {
                         "Test case not found: " + id));
     }
 
-    private void validateSuiteExists(UUID suiteId) {
-        if (!suiteRepository.existsById(suiteId)) {
-            throw new ResourceNotFoundException(
-                    ErrorCode.TEST_SUITE_NOT_FOUND,
-                    "Test suite not found: " + suiteId);
-        }
+    private TestSuite validateSuiteExists(UUID suiteId) {
+        return suiteRepository.findById(suiteId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        ErrorCode.TEST_SUITE_NOT_FOUND,
+                        "Test suite not found: " + suiteId));
     }
 
-    private void validateUserExists(UUID userId) {
-        if (!userRepository.existsById(userId)) {
-            throw new ResourceNotFoundException(
-                    ErrorCode.USER_NOT_FOUND,
-                    "User not found: " + userId);
-        }
+    private UUID projectIdOf(TestCase testCase) {
+        return validateSuiteExists(testCase.getSuiteId()).getProjectId();
     }
 }

@@ -33,6 +33,5 @@ public class TestCaseCreateRequest {
     @NotNull
     private TestCaseType type;
     private TestCaseStatus status;
-    private UUID createdById;
 }
 
