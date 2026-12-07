@@ -11,7 +11,7 @@ body:
 
     \    \"testCaseId\": \"{{testCaseId}}\",\r
 
-    \    \"status\": \"PASSED\",\r
+    \    \"status\": \"FAILED\",\r
 
     \    \"executedById\": \"{{userId}}\"\r
 

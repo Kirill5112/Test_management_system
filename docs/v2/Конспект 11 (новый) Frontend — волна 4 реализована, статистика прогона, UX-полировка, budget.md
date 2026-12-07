@@ -247,7 +247,7 @@ tms-frontend/src/app/
 | 11 | Создание/правка/удаление прогона, результата, бага | snackbar с текстом действия |
 | 12 | `ARCHIVED` проект | read-only баннеры, мутаций нет |
 | 13 | Открыть `/runs`, `/suites`, `/cases`, `/members`, `/settings`, `/administration/users` | **баг, исправлен 06.12.2026** — пустой экран на всех, кроме `overview` и `bugs`: `ConfirmService` без `@Injectable` (§12 п.9) |
-
+E2E успешно пройден!!!
 ---
 
 ## 12. Грабли волны

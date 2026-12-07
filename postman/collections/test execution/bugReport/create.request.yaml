@@ -1,5 +1,5 @@
 $kind: http-request
-url: '{{gateway}}/api/execution/bug-reports'
+url: "{{gateway}}/api/execution/bug-reports"
 method: POST
 headers:
   Content-Type: application/json
@@ -12,7 +12,8 @@ body:
         "description":"On Safari 18",
         "severity":"MAJOR",
         "priority":"HIGH",
-        "reporterId":"{{userId}}"
+        "reporterId":"{{userId}}",
+        "assigneeId":"{{userId}}"
       }
 scripts:
   - type: afterResponse

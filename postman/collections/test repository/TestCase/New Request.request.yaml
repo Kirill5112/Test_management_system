@@ -1,4 +1,25 @@
 $kind: http-request
-url: ""
+url: "{{gateway}}/api/repository/test-cases?suiteId=15a8cfd6-47cf-4df9-9662-4ed9b2489964&page=0&size=20&sort=createdAt,desc"
 method: GET
+queryParams:
+  - key: suiteId
+    value: 15a8cfd6-47cf-4df9-9662-4ed9b2489964
+    disabled: false
+    description: ""
+  - key: projectId
+    value: dbc1c382-baf0-4ddd-ba8d-c1e175b34003
+    disabled: true
+    description: ""
+  - key: page
+    value: "0"
+    disabled: false
+    description: ""
+  - key: size
+    value: "20"
+    disabled: false
+    description: ""
+  - key: sort
+    value: createdAt,desc
+    disabled: false
+    description: ""
 order: 3000
