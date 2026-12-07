@@ -1,0 +1,14 @@
+### GET request to example server
+GET https://examples.http-client.intellij.net/get
+    ?generated-in=IntelliJ IDEA
+
+###
+
+### POST request to example server
+POST 127.0.0.1:8081/auth/login
+    Content-Type: application/json
+
+{
+    "username": "admin",
+    "password": "admin123"
+}

@@ -2,6 +2,9 @@ server:
   port: 8080
 
 spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
   application:
     name: api-gateway
   cloud:
@@ -53,3 +56,9 @@ management:
     web:
       exposure:
         include: health,info,metrics,gateway
+
+# Секрет должен совпадать с test-repository-service (там же JWT_SECRET).
+security:
+  jwt:
+    secret: ${JWT_SECRET:dev-only-secret-change-me-32-bytes-minimum}
+    ttl: PT8H
