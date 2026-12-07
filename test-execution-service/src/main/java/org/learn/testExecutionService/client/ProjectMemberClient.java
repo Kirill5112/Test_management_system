@@ -12,8 +12,8 @@ import java.util.UUID;
 )
 public interface ProjectMemberClient {
 
-    /** 404 `PROJECT_MEMBER_NOT_FOUND`, если пользователь не участник проекта. */
+    /** 404 — не участник; 403 — вызывающий не имеет доступа к проекту. */
     @GetMapping("/project-members/{projectId}/{userId}")
-    void checkMembership(@PathVariable("projectId") UUID projectId,
+    ProjectMemberDto get(@PathVariable("projectId") UUID projectId,
                          @PathVariable("userId") UUID userId);
 }

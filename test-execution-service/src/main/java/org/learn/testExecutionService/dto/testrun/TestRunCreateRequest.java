@@ -11,7 +11,6 @@ public record TestRunCreateRequest(
         @NotBlank @Size(max = 255) String name,
         String description,
         @Size(max = 100) String environment,
-        @Size(max = 100) String buildVersion,
-        @NotNull UUID createdById
+        @Size(max = 100) String buildVersion
 ) {
 }

@@ -13,5 +13,5 @@ import java.util.UUID;
 public interface ProjectClient {
 
     @GetMapping("/projects/{id}")
-    void checkExists(@PathVariable("id") UUID id);
+    ProjectSummary getById(@PathVariable("id") UUID id);
 }

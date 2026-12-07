@@ -12,6 +12,5 @@ public record TestResultCreateRequest(
         @NotNull TestResultStatus status,
         String comment,
         String actualResult,
-        @Min(0) Long durationMs,
-        UUID executedById
+        @Min(0) Long durationMs
 ) {}

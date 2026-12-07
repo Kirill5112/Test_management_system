@@ -34,7 +34,4 @@ public class BugReportCreateRequest {
     private BugPriority priority;
 
     private UUID assigneeId;
-
-    @NotNull
-    private UUID reporterId;
 }

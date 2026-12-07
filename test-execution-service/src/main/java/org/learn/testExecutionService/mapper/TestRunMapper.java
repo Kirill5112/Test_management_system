@@ -13,6 +13,7 @@ public interface TestRunMapper {
 
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "status", ignore = true)   // ставится в сервисе = CREATED
+    @Mapping(target = "createdById", ignore = true)   // ставится из CurrentUserHolder
     @Mapping(target = "startedAt", ignore = true)
     @Mapping(target = "finishedAt", ignore = true)
     @Mapping(target = "createdAt", ignore = true)

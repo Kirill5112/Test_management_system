@@ -2,13 +2,16 @@ package org.learn.testExecutionService.service;
 
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
+import org.learn.dto.RunSummaryResponse;
 import org.learn.enums.ErrorCode;
 import org.learn.enums.TestResultStatus;
 import org.learn.enums.TestRunStatus;
-import org.learn.exception.*;
-import org.learn.dto.RunSummaryResponse;
+import org.learn.exception.ConflictException;
+import org.learn.exception.ResourceNotFoundException;
+import org.learn.exception.ServiceUnavailableException;
+import org.learn.security.CurrentUserHolder;
+import org.learn.testExecutionService.client.ProjectSummary;
 import org.learn.testExecutionService.client.TestCaseClient;
-import org.learn.testExecutionService.client.UserClient;
 import org.learn.testExecutionService.dto.testresult.TestResultCreateRequest;
 import org.learn.testExecutionService.dto.testresult.TestResultResponse;
 import org.learn.testExecutionService.dto.testresult.TestResultUpdateRequest;
@@ -33,7 +36,7 @@ public class TestResultService {
     private final TestResultRepository testResultRepository;
     private final TestRunRepository testRunRepository;
     private final TestResultMapper testResultMapper;
-    private final UserClient userClient;
+    private final ExecutionAccessService accessService;
     private final TestCaseClient testCaseClient;
 
     public TestResultResponse create(TestResultCreateRequest request) {
@@ -46,13 +49,10 @@ public class TestResultService {
                             + " already exists in run " + request.testRunId());
         }
 
-        if (request.executedById() != null) {
-            validateUserExists(request.executedById());
-        }
-
         validateTestCaseExists(request.testCaseId());
 
         TestResult entity = testResultMapper.toEntity(request);
+        entity.setExecutedById(CurrentUserHolder.require().id());
         entity.setExecutedAt(OffsetDateTime.now());
 
         TestResult saved = testResultRepository.save(entity);
@@ -61,9 +61,9 @@ public class TestResultService {
 
     @Transactional(readOnly = true)
     public Page<TestResultResponse> list(UUID testRunId, TestResultStatus status, Pageable pageable) {
-        if (!testRunRepository.existsById(testRunId)) {
-            throw new ResourceNotFoundException(ErrorCode.TEST_RUN_NOT_FOUND, "TestRun not found: " + testRunId);
-        }
+        TestRun run = findRunOrThrow(testRunId);
+        accessService.requireMember(run.getProjectId());
+
         Page<TestResult> page = (status == null)
                 ? testResultRepository.findByTestRunId(testRunId, pageable)
                 : testResultRepository.findByTestRunIdAndStatus(testRunId, status, pageable);
@@ -80,9 +80,9 @@ public class TestResultService {
      */
     @Transactional(readOnly = true)
     public RunSummaryResponse summary(UUID testRunId) {
-        if (!testRunRepository.existsById(testRunId)) {
-            throw new ResourceNotFoundException(ErrorCode.TEST_RUN_NOT_FOUND, "TestRun not found: " + testRunId);
-        }
+        TestRun run = findRunOrThrow(testRunId);
+        accessService.requireMember(run.getProjectId());
+
         return new RunSummaryResponse(
                 testResultRepository.countByTestRunId(testRunId),
                 testResultRepository.countByTestRunIdAndStatus(testRunId, TestResultStatus.PASSED),
@@ -93,18 +93,19 @@ public class TestResultService {
 
     @Transactional(readOnly = true)
     public TestResultResponse getById(UUID id) {
-        return testResultMapper.toResponse(findOrThrow(id));
+        TestResult entity = findOrThrow(id);
+        TestRun run = findRunOrThrow(entity.getTestRunId());
+        accessService.requireMember(run.getProjectId());
+        return testResultMapper.toResponse(entity);
     }
 
     public TestResultResponse update(UUID id, TestResultUpdateRequest request) {
         TestResult entity = findOrThrow(id);
         requireRunInProgress(entity.getTestRunId());
 
-        if (request.executedById() != null) {
-            validateUserExists(request.executedById());
-        }
-
         testResultMapper.updateEntity(request, entity);
+        // Кто правил результат — тот и исполнитель.
+        entity.setExecutedById(CurrentUserHolder.require().id());
         entity.setExecutedAt(OffsetDateTime.now());
 
         return testResultMapper.toResponse(testResultRepository.save(entity));
@@ -124,27 +125,29 @@ public class TestResultService {
                         ErrorCode.TEST_RESULT_NOT_FOUND, "TestResult not found: " + id));
     }
 
-    private TestRun requireRunInProgress(UUID testRunId) {
-        TestRun run = testRunRepository.findById(testRunId)
+    private TestRun findRunOrThrow(UUID testRunId) {
+        return testRunRepository.findById(testRunId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         ErrorCode.TEST_RUN_NOT_FOUND, "TestRun not found: " + testRunId));
+    }
+
+    /**
+     * Результаты разрешены только в IN_PROGRESS и только участнику с правом
+     * вести прогон (owner / MANAGER / TESTER) в активном проекте.
+     */
+    private TestRun requireRunInProgress(UUID testRunId) {
+        TestRun run = findRunOrThrow(testRunId);
+
+        ProjectSummary project = accessService.requireProject(run.getProjectId());
+        accessService.requireActive(project);
+        accessService.requireRunManager(project);
+
         if (run.getStatus() != TestRunStatus.IN_PROGRESS) {
             throw new ConflictException(
                     ErrorCode.TEST_RUN_INVALID_STATE,
                     "TestRun " + testRunId + " is " + run.getStatus() + "; results allowed only in IN_PROGRESS");
         }
         return run;
-    }
-
-    private void validateUserExists(UUID userId) {
-        try {
-            userClient.checkExists(userId);
-        } catch (FeignException.NotFound e) {
-            throw new ResourceNotFoundException(ErrorCode.USER_NOT_FOUND, "User not found: " + userId);
-        } catch (FeignException e) {                 // родитель — после NotFound (правило §8.4)
-            throw new ServiceUnavailableException(
-                    ErrorCode.REPOSITORY_UNAVAILABLE, "Repository service unavailable: " + e.getMessage());
-        }
     }
 
     private void validateTestCaseExists(UUID testCaseId) {

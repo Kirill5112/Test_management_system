@@ -10,9 +10,9 @@ import org.learn.enums.ErrorCode;
 import org.learn.exception.BadRequestException;
 import org.learn.exception.ResourceNotFoundException;
 import org.learn.exception.ServiceUnavailableException;
-import org.learn.testExecutionService.client.ProjectClient;
+import org.learn.security.CurrentUserHolder;
 import org.learn.testExecutionService.client.ProjectMemberClient;
-import org.learn.testExecutionService.client.UserClient;
+import org.learn.testExecutionService.client.ProjectSummary;
 import org.learn.testExecutionService.dto.bugreport.BugReportCreateRequest;
 import org.learn.testExecutionService.dto.bugreport.BugReportResponse;
 import org.learn.testExecutionService.dto.bugreport.BugReportUpdateRequest;
@@ -37,17 +37,16 @@ public class BugReportService {
 
     private final BugReportRepository bugReportRepository;
     private final BugReportMapper bugReportMapper;
-    private final ProjectClient projectClient;
+    private final ExecutionAccessService accessService;
     private final ProjectMemberClient projectMemberClient;
-    private final UserClient userClient;
     private final TestResultRepository testResultRepository;
 
     public BugReportResponse create(BugReportCreateRequest request) {
-        validateProjectExists(request.getProjectId());
-        validateUserExists(request.getReporterId());
+        ProjectSummary project = accessService.requireProject(request.getProjectId());
+        accessService.requireActive(project);
+        accessService.requireMember(project);
 
         if (request.getAssigneeId() != null) {
-            validateUserExists(request.getAssigneeId());
             validateAssigneeIsProjectMember(request.getProjectId(), request.getAssigneeId());
         }
 
@@ -56,6 +55,7 @@ public class BugReportService {
         }
 
         BugReport bugReport = bugReportMapper.toEntity(request);
+        bugReport.setReporterId(CurrentUserHolder.require().id());
         bugReport.setStatus(BugStatus.OPEN);
         bugReport.setResolvedAt(null);
 
@@ -65,7 +65,9 @@ public class BugReportService {
 
     @Transactional(readOnly = true)
     public BugReportResponse getById(UUID id) {
-        return bugReportMapper.toResponse(findById(id));
+        BugReport bugReport = findById(id);
+        accessService.requireMember(bugReport.getProjectId());
+        return bugReportMapper.toResponse(bugReport);
     }
 
     @Transactional(readOnly = true)
@@ -77,6 +79,11 @@ public class BugReportService {
             UUID reporterId,
             Pageable pageable
     ) {
+        if (projectId == null) {
+            throw new BadRequestException(ErrorCode.INVALID_REQUEST, "projectId is required");
+        }
+        accessService.requireMember(projectId);
+
         Specification<BugReport> spec = buildSpecification(
                 projectId, status, severity, assigneeId, reporterId
         );
@@ -90,9 +97,9 @@ public class BugReportService {
 
     public BugReportResponse update(UUID id, BugReportUpdateRequest request) {
         BugReport bugReport = findById(id);
+        requireWriteAccess(bugReport);
 
         if (request.getAssigneeId() != null) {
-            validateUserExists(request.getAssigneeId());
             validateAssigneeIsProjectMember(bugReport.getProjectId(), request.getAssigneeId());
         }
 
@@ -105,8 +112,11 @@ public class BugReportService {
 
     public void delete(UUID id) {
         BugReport bugReport = findById(id);
+        requireWriteAccess(bugReport);
         bugReportRepository.delete(bugReport);
     }
+
+    // --- helpers ----------------------------------------------------------
 
     private BugReport findById(UUID id) {
         return bugReportRepository.findById(id)
@@ -114,6 +124,13 @@ public class BugReportService {
                         ErrorCode.BUG_REPORT_NOT_FOUND,
                         "Bug report not found: " + id
                 ));
+    }
+
+    /** Баги ведёт любой участник активного проекта. */
+    private void requireWriteAccess(BugReport bugReport) {
+        ProjectSummary project = accessService.requireProject(bugReport.getProjectId());
+        accessService.requireActive(project);
+        accessService.requireMember(project);
     }
 
     /**
@@ -134,46 +151,14 @@ public class BugReportService {
         }
     }
 
-    private void validateProjectExists(UUID projectId) {
-        try {
-            projectClient.checkExists(projectId);
-        } catch (FeignException.NotFound e) {
-            throw new ResourceNotFoundException(
-                    ErrorCode.PROJECT_NOT_FOUND,
-                    "Project not found: " + projectId
-            );
-        } catch (FeignException e) {
-            throw new ServiceUnavailableException(
-                    ErrorCode.REPOSITORY_UNAVAILABLE,
-                    "Repository service unavailable"
-            );
-        }
-    }
-
-    private void validateUserExists(UUID userId) {
-        try {
-            userClient.checkExists(userId);
-        } catch (FeignException.NotFound e) {
-            throw new ResourceNotFoundException(
-                    ErrorCode.USER_NOT_FOUND,
-                    "User not found: " + userId
-            );
-        } catch (FeignException e) {
-            throw new ServiceUnavailableException(
-                    ErrorCode.REPOSITORY_UNAVAILABLE,
-                    "Repository service unavailable"
-            );
-        }
-    }
-
     /**
      * Assignee обязан быть участником проекта бага (гэп Б-7): пользователь может
      * существовать в системе, но не иметь отношения к проекту.
      */
     private void validateAssigneeIsProjectMember(UUID projectId, UUID assigneeId) {
         try {
-            projectMemberClient.checkMembership(projectId, assigneeId);
-        } catch (FeignException.NotFound e) {
+            projectMemberClient.get(projectId, assigneeId);
+        } catch (FeignException.NotFound | FeignException.Forbidden e) {
             throw new BadRequestException(
                     ErrorCode.BUG_ASSIGNEE_NOT_PROJECT_MEMBER,
                     "Assignee is not a project member: " + assigneeId

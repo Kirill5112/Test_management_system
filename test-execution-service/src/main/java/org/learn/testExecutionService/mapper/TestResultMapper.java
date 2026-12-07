@@ -12,6 +12,7 @@ import org.mapstruct.MappingTarget;
 public interface TestResultMapper {
 
     @Mapping(target = "id", ignore = true)
+    @Mapping(target = "executedById", ignore = true)   // ставится из CurrentUserHolder
     @Mapping(target = "executedAt", ignore = true)   // ставит сервис
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
@@ -20,6 +21,7 @@ public interface TestResultMapper {
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "testRunId", ignore = true)    // иммутабельно
     @Mapping(target = "testCaseId", ignore = true)   // иммутабельно
+    @Mapping(target = "executedById", ignore = true)   // ставится из CurrentUserHolder
     @Mapping(target = "executedAt", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)

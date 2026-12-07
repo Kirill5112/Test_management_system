@@ -1,19 +1,18 @@
 package org.learn.testExecutionService.service;
 
-import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.learn.consts.KafkaTopics;
+import org.learn.dto.PageResponse;
 import org.learn.enums.ErrorCode;
 import org.learn.enums.TestResultStatus;
 import org.learn.enums.TestRunStatus;
 import org.learn.event.TestRunFinishedEvent;
+import org.learn.exception.BadRequestException;
 import org.learn.exception.ConflictException;
 import org.learn.exception.ResourceNotFoundException;
-import org.learn.dto.PageResponse;
-import org.learn.exception.ServiceUnavailableException;
-import org.learn.testExecutionService.client.ProjectClient;
-import org.learn.testExecutionService.client.UserClient;
+import org.learn.security.CurrentUserHolder;
+import org.learn.testExecutionService.client.ProjectSummary;
 import org.learn.testExecutionService.dto.testrun.TestRunCreateRequest;
 import org.learn.testExecutionService.dto.testrun.TestRunResponse;
 import org.learn.testExecutionService.dto.testrun.TestRunUpdateRequest;
@@ -38,19 +37,19 @@ public class TestRunService {
 
     private final TestRunRepository testRunRepository;
     private final TestRunMapper testRunMapper;
-    private final ProjectClient projectClient;
-    private final UserClient userClient;
+    private final ExecutionAccessService accessService;
     private final KafkaTemplate<Object, Object> kafkaTemplate;
     private final TestResultRepository testResultRepository;
 
     // ---------- CRUD ----------
 
     public TestRunResponse create(TestRunCreateRequest request) {
-        validateProjectExists(request.projectId());
-        validateUserExists(request.createdById());
+        ProjectSummary project = accessService.requireProject(request.projectId());
+        accessService.requireActive(project);
+        accessService.requireRunManager(project);
 
         TestRun entity = testRunMapper.toEntity(request);
-        if (entity.getStatus() == null) entity.setStatus(TestRunStatus.CREATED);
+        entity.setCreatedById(CurrentUserHolder.require().id());
         entity.setStatus(TestRunStatus.CREATED);
 
         TestRun saved = testRunRepository.save(entity);
@@ -59,18 +58,30 @@ public class TestRunService {
 
     @Transactional(readOnly = true)
     public PageResponse<TestRunResponse> list(UUID projectId, TestRunStatus status, Pageable pageable) {
+        if (projectId == null) {
+            throw new BadRequestException(ErrorCode.INVALID_REQUEST, "projectId is required");
+        }
+        accessService.requireMember(projectId);
+
         Page<TestRun> page = testRunRepository.findByFilters(projectId, status, pageable);
         return PageResponse.of(page.map(testRunMapper::toResponse));
     }
 
     @Transactional(readOnly = true)
     public TestRunResponse getById(UUID id) {
-        return testRunMapper.toResponse(findOrThrow(id));
+        TestRun entity = findOrThrow(id);
+        accessService.requireMember(entity.getProjectId());
+        return testRunMapper.toResponse(entity);
     }
 
     public TestRunResponse update(UUID id, TestRunUpdateRequest request) {
         TestRun entity = findOrThrow(id);
         requireStatus(entity, TestRunStatus.CREATED, "Only CREATED test runs can be updated");
+
+        ProjectSummary project = accessService.requireProject(entity.getProjectId());
+        accessService.requireActive(project);
+        accessService.requireRunManager(project);
+
         testRunMapper.updateEntity(request, entity);
         return testRunMapper.toResponse(testRunRepository.save(entity));
     }
@@ -78,6 +89,11 @@ public class TestRunService {
     public void delete(UUID id) {
         TestRun entity = findOrThrow(id);
         requireStatus(entity, TestRunStatus.CREATED, "Only CREATED test runs can be deleted");
+
+        ProjectSummary project = accessService.requireProject(entity.getProjectId());
+        accessService.requireActive(project);
+        accessService.requireManager(project);
+
         testRunRepository.delete(entity);
     }
 
@@ -86,22 +102,22 @@ public class TestRunService {
     public TestRunResponse start(UUID id) {
         TestRun entity = findOrThrow(id);
         requireStatus(entity, TestRunStatus.CREATED, "Only CREATED test runs can be started");
+        requireRunWriteAccess(entity);
+
         entity.setStatus(TestRunStatus.IN_PROGRESS);
         entity.setStartedAt(OffsetDateTime.now());
         return testRunMapper.toResponse(testRunRepository.save(entity));
     }
 
-    @Transactional
     public TestRunResponse complete(UUID id) {
-        TestRun run = testRunRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        ErrorCode.TEST_RUN_NOT_FOUND, "TestRun not found: " + id));
+        TestRun run = findOrThrow(id);
 
         if (run.getStatus() != TestRunStatus.IN_PROGRESS) {
             throw new ConflictException(
                     ErrorCode.TEST_RUN_INVALID_STATE,
                     "Cannot complete TestRun in status " + run.getStatus());
         }
+        requireRunWriteAccess(run);
 
         run.setStatus(TestRunStatus.COMPLETED);
         run.setFinishedAt(OffsetDateTime.now());
@@ -112,37 +128,6 @@ public class TestRunService {
         return testRunMapper.toResponse(saved);
     }
 
-    private void publishTestRunFinished(TestRun run) {
-        long total   = testResultRepository.countByTestRunId(run.getId());
-        long passed  = testResultRepository.countByTestRunIdAndStatus(run.getId(), TestResultStatus.PASSED);
-        long failed  = testResultRepository.countByTestRunIdAndStatus(run.getId(), TestResultStatus.FAILED);
-        long blocked = testResultRepository.countByTestRunIdAndStatus(run.getId(), TestResultStatus.BLOCKED);
-
-        // total включает SKIPPED — ср. Конспект 1 §5 (пример без skipped: 7+2+1=10)
-        TestRunFinishedEvent event = new TestRunFinishedEvent(
-                "TestRunFinished",
-                run.getId(),
-                run.getProjectId(),
-                run.getStatus().name(),
-                run.getFinishedAt(),
-                new TestRunFinishedEvent.Summary(
-                        (int) total, (int) passed, (int) failed, (int) blocked),
-                run.getCreatedById()   // TODO (roadmap): real triggeredBy после Security
-        );
-
-        kafkaTemplate.send(KafkaTopics.TEST_RUN_EVENTS, run.getId().toString(), event)
-                .whenComplete((result, ex) -> {
-                    if (ex != null) {
-                        log.error("Failed to publish TestRunFinished: testRunId={}", run.getId(), ex);
-                    } else {
-                        var meta = result.getRecordMetadata();
-                        log.info("Published TestRunFinished: testRunId={}, topic={}, partition={}, offset={}, summary={}/{}/{}/{}",
-                                run.getId(), meta.topic(), meta.partition(), meta.offset(),
-                                total, passed, failed, blocked);
-                    }
-                });
-    }
-
     public TestRunResponse abort(UUID id) {
         TestRun entity = findOrThrow(id);
         if (entity.getStatus() != TestRunStatus.CREATED
@@ -150,6 +135,8 @@ public class TestRunService {
             throw new ConflictException(ErrorCode.TEST_RUN_INVALID_STATE,
                     "Only CREATED or IN_PROGRESS test runs can be aborted");
         }
+        requireRunWriteAccess(entity);
+
         entity.setStatus(TestRunStatus.ABORTED);
         entity.setFinishedAt(OffsetDateTime.now());
         return testRunMapper.toResponse(testRunRepository.save(entity));
@@ -170,31 +157,41 @@ public class TestRunService {
         }
     }
 
-    private void validateProjectExists(UUID projectId) {
-        try {
-            projectClient.checkExists(projectId);
-        } catch (FeignException.NotFound e) {
-            throw new ResourceNotFoundException(
-                    ErrorCode.PROJECT_NOT_FOUND,
-                    "Project with id " + projectId + " not found");
-        } catch (FeignException e) {
-            throw new ServiceUnavailableException(
-                    ErrorCode.REPOSITORY_UNAVAILABLE,
-                    "Unable to validate projectId: " + e.getMessage());
-        }
+    /** Активный проект + право вести прогон (owner / MANAGER / TESTER). */
+    private void requireRunWriteAccess(TestRun run) {
+        ProjectSummary project = accessService.requireProject(run.getProjectId());
+        accessService.requireActive(project);
+        accessService.requireRunManager(project);
     }
 
-    private void validateUserExists(UUID userId) {
-        try {
-            userClient.checkExists(userId);
-        } catch (FeignException.NotFound e) {
-            throw new ResourceNotFoundException(
-                    ErrorCode.USER_NOT_FOUND,
-                    "User with id " + userId + " not found");
-        } catch (FeignException e) {
-            throw new ServiceUnavailableException(
-                    ErrorCode.REPOSITORY_UNAVAILABLE,
-                    "Unable to validate createdById: " + e.getMessage());
-        }
+    private void publishTestRunFinished(TestRun run) {
+        long total   = testResultRepository.countByTestRunId(run.getId());
+        long passed  = testResultRepository.countByTestRunIdAndStatus(run.getId(), TestResultStatus.PASSED);
+        long failed  = testResultRepository.countByTestRunIdAndStatus(run.getId(), TestResultStatus.FAILED);
+        long blocked = testResultRepository.countByTestRunIdAndStatus(run.getId(), TestResultStatus.BLOCKED);
+
+        // total включает SKIPPED — ср. Конспект 1 §5 (пример без skipped: 7+2+1=10)
+        TestRunFinishedEvent event = new TestRunFinishedEvent(
+                "TestRunFinished",
+                run.getId(),
+                run.getProjectId(),
+                run.getStatus().name(),
+                run.getFinishedAt(),
+                new TestRunFinishedEvent.Summary(
+                        (int) total, (int) passed, (int) failed, (int) blocked),
+                CurrentUserHolder.require().id()
+        );
+
+        kafkaTemplate.send(KafkaTopics.TEST_RUN_EVENTS, run.getId().toString(), event)
+                .whenComplete((result, ex) -> {
+                    if (ex != null) {
+                        log.error("Failed to publish TestRunFinished: testRunId={}", run.getId(), ex);
+                    } else {
+                        var meta = result.getRecordMetadata();
+                        log.info("Published TestRunFinished: testRunId={}, topic={}, partition={}, offset={}, summary={}/{}/{}/{}",
+                                run.getId(), meta.topic(), meta.partition(), meta.offset(),
+                                total, passed, failed, blocked);
+                    }
+                });
     }
 }
