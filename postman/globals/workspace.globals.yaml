@@ -1,2 +1,5 @@
 name: Globals
-values: []
+values:
+  - key: token_
+    value: ''
+    enabled: true
