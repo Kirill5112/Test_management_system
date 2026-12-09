@@ -11,9 +11,8 @@ import { ProjectMember, ProjectRole } from '../../../core/models/project-member.
  * Единственное место, где живут правила доступа. Шаблоны спрашивают только
  * `can*()` и никогда не сравнивают роли самостоятельно.
  *
- * Волна 1: `myMembership` заполняется реальным `GET /project-members/{projectId}/{userId}`.
- * Волна 5: меняется только источник `myMembership` (claims JWT), сами
- * computed-сигналы и шаблоны остаются прежними.
+ * `myMembership` — реальный `GET /project-members/{projectId}/{userId}`;
+ * сервер дополнительно проверяет членство на каждом запросе (волна 5).
  */
 @Injectable()
 export class ProjectContextStore {
@@ -40,15 +39,24 @@ export class ProjectContextStore {
 
   // --- capabilities -------------------------------------------------------
 
+  /** owner | MANAGER | TESTER — пишут в репозиторий, прогоны и результаты. */
+  private readonly managerOrTester = computed(
+    () => this.isOwner() || this.role() === 'MANAGER' || this.role() === 'TESTER',
+  );
+
   readonly canViewProject = computed(() => this.isMember());
   /** Просмотр списка участников доступен любому участнику проекта. */
   readonly canViewMembers = computed(() => this.isMember());
   /** Добавить/сменить роль/удалить — только owner или MANAGER проекта. */
   readonly canManageMembers = computed(() => this.isOwner() || this.role() === 'MANAGER');
   readonly canEditProject = computed(() => this.isOwner() || this.role() === 'MANAGER');
-  readonly canManageRepository = computed(() => this.isMember());
-  readonly canManageRuns = computed(() => this.isMember());
-  readonly canExecuteResults = computed(() => this.isMember());
+  /** Наборы и кейсы: DEVELOPER — read-only. */
+  readonly canManageRepository = this.managerOrTester;
+  /** Создание/ведение прогонов: DEVELOPER — read-only. */
+  readonly canManageRuns = this.managerOrTester;
+  /** Заполнение результатов: DEVELOPER — read-only. */
+  readonly canExecuteResults = this.managerOrTester;
+  /** Баги заводят и ведут все участники, включая DEVELOPER. */
   readonly canManageBugs = computed(() => this.isMember());
 
   /** Архивный проект — read-only: write-операции требуют `ACTIVE`. */
@@ -64,8 +72,8 @@ export class ProjectContextStore {
 
   /**
    * Загружает членство текущего пользователя в проекте.
-   * 404 (owner без записи в `project_members` — Б-5) глотается: membership = null.
-   * Ошибку не блокирует навигацию.
+   * 404 (не участник — например, старый проект без строки owner'а) глотается:
+   * membership = null, навигацию не блокирует.
    */
   async loadMembership(projectId: string): Promise<void> {
     try {
@@ -74,7 +82,7 @@ export class ProjectContextStore {
       );
       this._myMembership.set(m);
     } catch {
-      // 404 — пользователь не участник (или owner без записи, Б-5).
+      // 404 — пользователь не участник.
       this._myMembership.set(null);
     }
   }

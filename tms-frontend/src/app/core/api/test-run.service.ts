@@ -2,7 +2,6 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { CurrentUserService } from '../auth/current-user.service';
 import {
   TestRun, TestRunCreateInput, TestRunStatus, TestRunUpdateRequest,
 } from '../models/test-run.model';
@@ -20,7 +19,6 @@ export interface TestRunListQuery {
 @Injectable({ providedIn: 'root' })
 export class TestRunService {
   private readonly http = inject(HttpClient);
-  private readonly currentUser = inject(CurrentUserService);
   private readonly base = `${environment.apiUrl}/execution/test-runs`;
 
   list(params: TestRunListQuery): Observable<PageResponse<TestRun>> {
@@ -33,12 +31,11 @@ export class TestRunService {
     return this.http.get<TestRun>(`${this.base}/${id}`);
   }
 
-  /** `projectId` — из URL, `createdById` — текущий пользователь. */
+  /** `projectId` — из URL; автора (`createdById`) сервер берёт из токена. */
   create(projectId: string, input: TestRunCreateInput): Observable<TestRun> {
     return this.http.post<TestRun>(this.base, {
       ...input,
       projectId,
-      createdById: this.currentUser.userId(),
     });
   }
 

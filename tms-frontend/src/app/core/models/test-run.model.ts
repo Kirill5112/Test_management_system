@@ -25,7 +25,6 @@ export interface TestRunCreateRequest {
   description?: string | null;
   environment?: string | null;
   buildVersion?: string | null;
-  createdById: string;
 }
 
 export interface TestRunUpdateRequest {
@@ -36,7 +35,7 @@ export interface TestRunUpdateRequest {
 }
 
 /**
- * Ввод формы создания: `projectId` берётся из URL, `createdById` — из
- * `CurrentUserService`. Оба подставляет `TestRunService`.
+ * Ввод формы создания: `projectId` берётся из URL, автора (`createdById`)
+ * сервер берёт из токена. `projectId` подставляет `TestRunService`.
  */
-export type TestRunCreateInput = Omit<TestRunCreateRequest, 'projectId' | 'createdById'>;
+export type TestRunCreateInput = Omit<TestRunCreateRequest, 'projectId'>;

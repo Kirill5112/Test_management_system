@@ -1,0 +1,22 @@
+import { HttpInterceptorFn } from '@angular/common/http';
+import { inject } from '@angular/core';
+import { AuthService } from '../auth/auth.service';
+
+/** `login`/`register` — единственные эндпоинты без Bearer (permitAll в Gateway). */
+const AUTH_ENDPOINT = /\/repository\/auth\/(login|register)(\?|$)/;
+
+export function isAuthEndpoint(url: string): boolean {
+  return AUTH_ENDPOINT.test(url);
+}
+
+/**
+ * Добавляет `Authorization: Bearer <jwt>` ко всем запросам, кроме
+ * `login`/`register` (у них токена ещё нет).
+ */
+export const authInterceptor: HttpInterceptorFn = (req, next) => {
+  const token = inject(AuthService).token();
+  if (!token || isAuthEndpoint(req.url)) {
+    return next(req);
+  }
+  return next(req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }));
+};

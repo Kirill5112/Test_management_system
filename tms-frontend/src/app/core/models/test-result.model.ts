@@ -25,7 +25,6 @@ export interface TestResultCreateRequest {
   comment?: string | null;
   actualResult?: string | null;
   durationMs?: number | null;
-  executedById?: string | null;
 }
 
 export interface TestResultUpdateRequest {
@@ -33,14 +32,13 @@ export interface TestResultUpdateRequest {
   comment?: string | null;
   actualResult?: string | null;
   durationMs?: number | null;
-  executedById?: string | null;
 }
 
 /**
- * Ввод формы результата: `testRunId` берётся из URL, `executedById` — из
- * `CurrentUserService`. Оба подставляет `TestResultService`.
+ * Ввод формы результата: `testRunId` берётся из URL и подставляется сервисом,
+ * исполнитель (`executedById`) — текущий пользователь, его ставит сервер из JWT.
  */
-export type TestResultCreateInput = Omit<TestResultCreateRequest, 'testRunId' | 'executedById'>;
+export type TestResultCreateInput = Omit<TestResultCreateRequest, 'testRunId'>;
 
-/** Update: `executedById` проставляет сервис, поля формы его не содержат. */
-export type TestResultUpdateInput = Omit<TestResultUpdateRequest, 'executedById'>;
+/** Update: исполнитель (`executedById`) проставляется сервером. */
+export type TestResultUpdateInput = TestResultUpdateRequest;

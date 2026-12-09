@@ -15,7 +15,6 @@ export interface ProjectCreateRequest {
   key: string;
   name: string;
   description?: string | null;
-  ownerId: string;
   status?: ProjectStatus;          // опционально, бэк ставит ACTIVE по умолчанию
 }
 
@@ -27,7 +26,7 @@ export interface ProjectUpdateRequest {
 }
 
 /**
- * Ввод формы создания: `ownerId` — не поле формы, его подставляет
- * `ProjectService` из `CurrentUserService`.
+ * Ввод формы создания: owner — текущий пользователь, его подставляет сервер
+ * из JWT (в запросе `ownerId` больше не передаётся).
  */
-export type ProjectCreateInput = Omit<ProjectCreateRequest, 'ownerId'>;
+export type ProjectCreateInput = ProjectCreateRequest;

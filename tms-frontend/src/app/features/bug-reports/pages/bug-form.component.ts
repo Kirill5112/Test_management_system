@@ -23,9 +23,10 @@ import { BugReportActions } from '../store/bug-report.actions';
 /**
  * Форма бага: создание (`/bugs/new`) и правка (`/bugs/:bugId/edit`).
  *
- * `projectId` берётся из контекста, `reporterId` — из `CurrentUserService`,
- * `testResultId` — из query-параметра. Все три подставляет `BugReportService`:
- * в форме этих полей нет (типы `BugReportCreateInput`/`BugReportUpdateRequest`).
+ * `projectId` берётся из контекста, `testResultId` — из query-параметра,
+ * автора (`reporterId`) ставит сервер из токена. `projectId`/`testResultId`
+ * подставляет `BugReportService`: в форме этих полей нет
+ * (типы `BugReportCreateInput`/`BugReportUpdateRequest`).
  */
 @Component({
   selector: 'app-bug-form',

@@ -2,7 +2,6 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { CurrentUserService } from '../auth/current-user.service';
 import {
   TestResult, TestResultCreateInput, TestResultStatus,
   TestResultUpdateInput,
@@ -21,7 +20,6 @@ export interface TestResultListQuery {
 @Injectable({ providedIn: 'root' })
 export class TestResultService {
   private readonly http = inject(HttpClient);
-  private readonly currentUser = inject(CurrentUserService);
   private readonly base = `${environment.apiUrl}/execution/test-results`;
 
   list(params: TestResultListQuery): Observable<SpringPage<TestResult>> {
@@ -34,21 +32,17 @@ export class TestResultService {
     return this.http.get<TestResult>(`${this.base}/${id}`);
   }
 
-  /** `testRunId` — из URL, `executedById` — текущий пользователь. */
+  /** `testRunId` — из URL; исполнитель (`executedById`) — текущий пользователь из токена. */
   create(testRunId: string, input: TestResultCreateInput): Observable<TestResult> {
     return this.http.post<TestResult>(this.base, {
       ...input,
       testRunId,
-      executedById: this.currentUser.userId(),
     });
   }
 
-  /** `executedById` проставляет сервис: исполнитель — тот, кто вносит результат. */
+  /** Исполнителем становится тот, кто внёс правку — сервер берёт id из токена. */
   update(id: string, input: TestResultUpdateInput): Observable<TestResult> {
-    return this.http.put<TestResult>(`${this.base}/${id}`, {
-      ...input,
-      executedById: this.currentUser.userId(),
-    });
+    return this.http.put<TestResult>(`${this.base}/${id}`, input);
   }
 
   delete(id: string): Observable<void> {

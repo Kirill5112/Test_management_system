@@ -2,7 +2,6 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { CurrentUserService } from '../auth/current-user.service';
 import { PageResponse } from '../models/page-response.model';
 import {
   TestCase, TestCaseCreateInput, TestCaseUpdateRequest,
@@ -22,7 +21,6 @@ export interface TestCaseListQuery {
 @Injectable({ providedIn: 'root' })
 export class TestCaseService {
   private readonly http = inject(HttpClient);
-  private readonly currentUser = inject(CurrentUserService);
   private readonly base = `${environment.apiUrl}/repository/test-cases`;
 
   list(query: TestCaseListQuery): Observable<PageResponse<TestCase>> {
@@ -35,12 +33,11 @@ export class TestCaseService {
     return this.http.get<TestCase>(`${this.base}/${id}`);
   }
 
-  /** `suiteId` — из контекста, `createdById` — текущий пользователь. */
+  /** `suiteId` — из контекста; автора (`createdById`) сервер берёт из токена. */
   create(suiteId: string, input: TestCaseCreateInput): Observable<TestCase> {
     return this.http.post<TestCase>(this.base, {
       ...input,
       suiteId,
-      createdById: this.currentUser.userId(),
     });
   }
 

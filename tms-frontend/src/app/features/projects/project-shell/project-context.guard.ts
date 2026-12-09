@@ -8,8 +8,8 @@ import { ProjectContextStore } from './project-context.store';
 /**
  * Загружает проект в `ProjectContextStore` до активации shell'а.
  *
- * Сегодня `GET /projects/{id}` успешен для любого id. После enforcement сервер
- * сам вернёт 403/404 не-участнику — тело guard'а не меняется.
+ * Сервер (волна 5) сам проверяет членство: не-участнику `GET /projects/{id}`
+ * вернёт 403/404 — guard переводит на `/forbidden` / `/not-found`.
  */
 export const projectContextGuard: CanActivateFn = (route) => {
   const router = inject(Router);

@@ -37,7 +37,7 @@ docs/v1/, docs/v2/      — v2 актуальны (11 конспектов)
 | `PageResponse` = `content,totalElements,totalPages,number,size,first,last` | record `content, page, size, totalElements, totalPages` |
 | Angular Material theme `indigo-pink` подключена | prebuilt `indigo-pink.css` в `angular.json`; `styles.scss` — глобальные стили |
 | фронт: плоские `/test-runs`, `/test-results?testRunId=` | **волна 0 выполнена:** `/projects/:projectId/runs`, `/projects/:projectId/runs/:runId/results` |
-| пользователь определяется авторизацией | заглушка `environment.devUserId` + `CurrentUserService` (волна 0) |
+| пользователь определяется авторизацией | **волна 5, этап 4:** JWT (`localStorage['tms.auth']`) + `AuthService`/`CurrentUserService`; заглушка `devUserId` удалена |
 | фронт: `test-suites/suites.routes.ts`, `test-cases/cases.routes.ts` | `test-suites/test-suites.routes.ts`, сторы — на pathless-родителе в `projects.routes.ts` (не внутри фичи) |
 
 ## 4. Фактический API-контракт (проверено в контроллерах)
@@ -105,15 +105,17 @@ docs/v1/, docs/v2/      — v2 актуальны (11 конспектов)
 15. **Волна 2 (TestSuites + TestCases + TestCasePicker) реализована и протестирована (03.12.2026):** бэкенд Б-12/Б-13/Б-4/Б-14; экран `/projects/:projectId/suites` (дерево `MatTreeFlatDataSource`, создание корневых и дочерних наборов, переименование, удаление с каскадом); экраны кейсов `/projects/:projectId/cases` (список, создание, `:caseId`, `:caseId/edit`, `FormArray` шагов, перестановка значениями без `removeAt/insert`); `TestCasePickerComponent` (CVA, `projectId`, `excludedTestCaseIds`, локальный фильтр) заменён UUID-инпут в форме результата; сторы `testSuites` и `testCases` на pathless-родителе; `projectViewGuard` на всех проектных экранах; пункт Suites в shell, ссылки Suites/All cases в Overview.
 16. **Волна 3 (BugReports) реализована и протестирована (05.12.2026):** бэкенд — правка `BugReportService.applyResolvedAt` (сброс `resolvedAt` при статусе вне RESOLVED/CLOSED, переоткрытие больше не хранит старую дату) + `ProjectMemberClient.checkMembership` (Б-7 закрыт); экран `/projects/:projectId/bugs` — **состояние списка целиком в query params** (`status`, `severity`, `assignee`, `mine`, `sort`, `page`, `size`): компонент читает `route.queryParamMap` и меняет URL только через `router.navigate(..., {replaceUrl: true})`, поэтому deep link/F5/«Назад» работают бесплатно; серверная сортировка через `MatSort` (колонки = поля сущности); форма `new`/`:bugId/edit` (status только при правке); детали `:bugId` со ссылкой на прогон результата; `ProjectMemberPickerComponent` (CVA, только участники проекта — фронт + бэкенд проверяют); `UserDirectoryService` — кэш профилей (обход Б-3, используется и пикером, и списком, и деталями); кнопка «Report bug» у FAILED-результата → `/bugs/new?testResultId=` с предзаполнением заголовка из названия кейса и описания из `actualResult`/`comment`. Пункт Bugs в shell (после Runs) и ссылка в Overview.
 17. **Волна 4 (статистика прогона + UX-полировка + budget) реализована (06.12.2026):** бэкенд Б-15 — `RunSummaryResponse {total, passed, failed, blocked, skipped}` в `tms-common`, `TestResultService.summary` (5× `count*`), `GET /test-results/summary?testRunId=` (объявлен до `/{id}`); `RunSummaryService` + `RunSummaryComponent` (полоса распределения, «Passed X of Y (Z %)», чипы) — карточка на деталях прогона (перезагрузка на start/complete/abort) и на экране результатов (после диалога и `deleteSuccess`); Overview — 4 счётчика через `size:1` + `totalElements`; `ConfirmService` вместо 9 нативных `confirm()`; `EmptyStateComponent` на 9 экранах; `ListSkeletonComponent` + shimmer в `styles.scss` вместо спиннеров на 10 экранах; `TestCaseDirectoryService` (название кейса в результатах и в плашке формы бага) и `UserDirectoryService` (Created by / Executed by / Owner / Created by в кейсе); `chipClass()` + классы `.chip-*` в 6 экранах; `NotificationService` (snackbar) на success-actions runs/results/bugs, `test-run.effects` переведён на функциональные; `TmsTitleStrategy` → «TMS · <title>»; budget initial 800 kB / 1.2 MB — сборка без warning (753.83 kB).
+18. **Волна 5, этап 4 (фронт-авторизация) реализован (09.12.2026):** `AuthService` (signals `token`/`user`, `isAuthenticated` по `exp`, `hydrate()` из `localStorage['tms.auth']` с очисткой протухшего/битого токена, `login`/`register`/`logout`); `authInterceptor` (Bearer на всё кроме `/repository/auth/login|register`, стоит первым — `withInterceptors([authInterceptor, errorInterceptor])`); `errorInterceptor`: 401 → `logout()` + `/login?returnUrl=`, 401/409 на auth-эндпоинтах молча отдаются форме, 403 → `/forbidden`; `authGuard` (→ `/login?returnUrl`) + `adminGuard` (→ `/forbidden`); страницы `/login` и `/register` в `features/auth/` вне `MainLayout` (Material card, reactive forms, UI на английском, авто-логин после регистрации, `returnUrl` только внутренний путь); маршруты login/register объявлены **до** layout-маршрута; `CurrentUserService` — обёртка над `AuthService`, `environment.devUserId` удалён; identity-поля убраны из всех create/update payload'ов (`ownerId`, `createdById`, `executedById`, `reporterId`) и из типов; `ProjectContextStore`: `canManageRepository`/`canManageRuns`/`canExecuteResults` = owner|MANAGER|TESTER, `canManageBugs` = любой участник; `MainLayout`: username + роль + logout, Administration только для `ADMIN`; 8 unit-тестов `AuthService` (hydrate валидный/протухший/битый/пустой, login, register, logout) — `npm test` 10/10, `npm run build` 756.59 kB без warning.
 
 ### 5.2. Что осталось / известно
 
 - Ручной E2E волны 3 выполнен 05.12.2026: найден и исправлен единственный баг — `[routerLink]="[b.id,'edit']"` в деталях бага давал `/bugs/:id/:id/edit` (404); теперь `['./edit']`. Статус бага меняется в форме правки (в создании его нет — сервер сам ставит OPEN). Удаление `TestResult` не трогает баг: `testResultId` остаётся, ссылка на прогон просто исчезает (404 в `loadRunId` гасится).
 - `Settings` не управляет участниками — для этого есть отдельный экран `Members` (волна 1).
-- Нет авторизации (JWT) — `CurrentUserService` пока заглушка (`devUserId`); capabilities `ProjectContextStore` считаются реально из membership + owner.
-- **`environment.devUserId` должен быть реальным UUID из `users`:** бэкенд валидирует `createdById` прогона и `executedById` результата (`USER_NOT_FOUND`). Для проекта не критично — `ownerId` не валидируется (Б-5). Capabilities membership вычисляется реально (волны 1–2).
+- Авторизация работает: JWT выдаёт repository-service (`/api/repository/auth/{login,register}`), Gateway валидирует и пробрасывает `X-User-Id`/`X-User-Role`; фронт хранит сессию в `localStorage['tms.auth']`, `CurrentUserService` — обёртка над `AuthService`.
+- **Гидрация — вариант A (согласовано для MVP):** при старте проверяется только `exp` локально, `/auth/me` не вызывается. Смена роли/деактивация применяется при следующей загрузке приложения или по 401 от сервера; выданный токен живёт до 8 ч (гэп Б-16 — нет отзыва).
+- Capabilities `ProjectContextStore` по матрице волны 5: DEVELOPER read-only для наборов/кейсов/прогонов/результатов, баги — любой участник; `ARCHIVED` — полный read-only (сервер отвечает `409 PROJECT_ARCHIVED`).
 - Effects: все фичи на функциональных эффектах (волна 4 унифицировала `test-runs`).
-- `npm run build`: budget initial поднят до 800 kB / 1.2 MB (волна 4), сборка без warning; факт — 753.83 kB.
+- `npm run build`: budget initial поднят до 800 kB / 1.2 MB (волна 4), сборка без warning; факт — 756.59 kB.
 - UI-тексты местами на английском; подтверждения — через `ConfirmService` (нативных `confirm()` не осталось).
 - **Любой inject-able класс в `core/`/`shared/` обязан иметь `@Injectable`**: сервис без декоратора падает `NullInjectorError` только в рантайме (экран пустой), `tsc`/`ng build` это не ловят — так в волне 4 «сломался» `ConfirmService` (исправлено 06.12.2026).
 - `steps[]` в JSONB: `order` проставляется как `index + 1` при отправке. Перестановка в UI — обмен значений через `patchValue` (без `removeAt/insert`, который ломает привязку `formControlName` в Angular 22).
@@ -129,7 +131,7 @@ docs/v1/, docs/v2/      — v2 актуальны (11 конспектов)
 - Иммутабельные поля не отправляются в update: `ownerId`, `projectId`, `createdById`, `testRunId`, `testCaseId`.
 - **Project-centric IA:** проектные сущности живут под `/projects/:projectId/**`; глобальных списков прогонов/результатов нет. Сквозные id — только из URL.
 - **Права — только через `ProjectContextStore.can*()`**. Сравнение ролей в шаблонах запрещено. Права (`can*`) и доменное состояние (`run.status`) — разные условия.
-- **Идентификаторы пользователя** (`ownerId`, `createdById`, `executedById`, `reporterId`) берутся из `CurrentUserService`, не из формы. Сборка payload — в `core/api/*.service.ts`.
+- **Идентификаторы пользователя** (`ownerId`, `createdById`, `executedById`, `reporterId`) ставит **сервер** из JWT; фронт их в payload не передаёт. `CurrentUserService` — только для UI/фильтров и `isOwner`.
 - Ввод UUID пользователя/кейса — только через пикеры, ограниченные контекстом проекта.
 - Клиентская фильтрация «только мои проекты» как замена серверу запрещена (security theater).
 
@@ -166,7 +168,7 @@ curl -s http://localhost:8080/api/execution/actuator/health
 
 - Testcontainers IT скипаются: Docker Desktop 4.99 vs Testcontainers 1.20.4 (лечится обновлением до 1.21.x). Не блокирует фронт.
 - `JAVA_TOOL_OPTIONS=-Dfile.encoding=IBM866` в env — портит кириллицу в логах Maven.
-- Авторизация: **Gateway + Spring Security + JWT**; `ADMIN` вне MVP; затем Micrometer/Prometheus/Grafana/Tracing.
+- Авторизация сделана: **Gateway + Spring Security + JWT** (этапы 1–3); дальше — отзыв токенов (Б-16), затем Micrometer/Prometheus/Grafana/Tracing.
 
 ## 9. План работ (фронт, волны)
 
@@ -177,9 +179,9 @@ curl -s http://localhost:8080/api/execution/actuator/health
 | **2** | **выполнено и протестировано (03.12.2026):** `TestSuites` (дерево) + `TestCases` (список/форма/деталь) + `TestCasePicker` (замена UUID-инпута); сторы на pathless-родителе; `projectViewGuard` | Б-12/Б-13/Б-4/Б-14 закрыты |
 | 3 | **реализовано и протестировано (05.12.2026):** `BugReports` (список с URL-состоянием, форма, детали) + «failed result → bug» + `ProjectMemberPicker` + `UserDirectoryService` | не нужен (одна правка `resolvedAt`, Б-7 закрыт `ProjectMemberClient`) |
 | 4 | **реализовано (06.12.2026):** статистика прогона (`RunSummaryComponent` на прогоне и результатах, счётчики Overview), `ConfirmService`, empty state, скелетоны, имена вместо UUID, статус-чипы, snackbar, заголовки вкладок, budget 800 kB | Б-15 закрыт (`GET /test-results/summary`) |
-| 5 | Авторизация: login, JWT-интерсептор, guards, реальные capabilities | Spring Security + JWT |
+| 5 | **этапы 1–3 (бэкенд) и этап 4 (фронт) реализованы (09.12.2026):** `AuthService`, `authInterceptor`, `authGuard`/`adminGuard`, `/login` + `/register`, capabilities по матрице, logout, Administration только для ADMIN | Gateway + Spring Security + JWT |
 
-Волна 0 обязательна первой: перенос маршрутов после постройки четырёх фич — самая дорогая переделка. **Следующая — волна 5 (авторизация); волна 4 ждёт ручного E2E по чек-листу Конспекта 11 §11.2.**
+Волна 0 обязательна первой: перенос маршрутов после постройки четырёх фич — самая дорогая переделка. **Волна 4 ждёт ручного E2E по чек-листу Конспекта 11 §11.2; волна 5 — ручного E2E по чек-листу §6 плана волны 5.**
 
 ## 10. Гэпы бэкенда (каждый — отдельный запрос на согласование)
 
@@ -189,23 +191,24 @@ curl -s http://localhost:8080/api/execution/actuator/health
 | Б-2 | `GET /users` без `search`/`role`/`active`, сырой `Page` | высокий |
 | Б-3 | `ProjectMemberResponse` без username/email, нет batch-lookup | средний (фронт обходит `UserDirectoryService` с кэшем, волна 3) |
 | Б-4 | `GET /test-cases` без `projectId` (только `suiteId`) | **закрыт 03.12.2026** (JPQL `findAllByProjectId`) |
-| Б-5 | `ProjectService.create` не валидирует `ownerId`, не добавляет создателя в участники | высокий (к волне 5). **Побочный эффект закрытия Б-7:** owner без строки в `project_members` не может быть назначен assignee — сервер отвечает `400 BUG_ASSIGNEE_NOT_PROJECT_MEMBER` (как и пикер: он показывает только участников) |
+| Б-5 | `ProjectService.create` не валидирует `ownerId`, не добавляет создателя в участники | **закрыт 09.12.2026** (этап 1: owner из токена + авто-строка `MANAGER` в `project_members`) |
 | Б-6 | `TestResultService.create` не проверяет принадлежность кейса проекту прогона | средний |
 | Б-7 | `BugReport` не проверяет, что `assigneeId` — участник проекта | **закрыт 05.12.2026** (`ProjectMemberClient.checkMembership` → `400 BUG_ASSIGNEE_NOT_PROJECT_MEMBER`) |
-| Б-8 | `GET /projects` не фильтруется по членству, нет 403 | к волне 5 |
+| Б-8 | `GET /projects` не фильтруется по членству, нет 403 | **закрыт 09.12.2026** (`findAccessible` + `requireMember`) |
 | Б-9 | `/users` и `/test-results` — сырой `Page` вместо `PageResponse` | низкий |
 | Б-10 | Нет API `audit_log` (таблица пишется) | низкий |
-| Б-11 | `ARCHIVED` проект не блокирует write на сервере | средний |
+| Б-11 | `ARCHIVED` проект не блокирует write на сервере | **закрыт 09.12.2026** (`requireActive` → `409 PROJECT_ARCHIVED` в repo и exec) |
 | Б-12 | `/test-suites` игнорирует `projectId`/`parentSuiteId` | **закрыт 03.12.2026** |
 | Б-13 | `/test-cases` игнорирует `suiteId` | **закрыт 03.12.2026** |
 | Б-14 | Нет перемещения кейса между наборами | **закрыт 03.12.2026** (PATCH /{id}/suite) |
 | Б-15 | Нет серверной агрегации статистики прогона (клиенту пришлось бы качать все результаты) | **закрыт 06.12.2026** (`RunSummaryResponse` + `GET /test-results/summary?testRunId=`, 5× `count*`) |
+| Б-16 | Нет отзыва выданных JWT: деактивация/смена роли применяются только по истечении токена (≤ 8 ч) или при перезагрузке фронта (вариант A) | средний (следующая волна: `users.token_version` + `GET /auth/introspect` + кэш в Gateway, либо refresh-токены) |
 
-## 11. Швы под авторизацию (кратко; детали — Конспект 6)
+## 11. Швы под авторизацию (реализованы в волне 5; детали — Конспект 6)
 
-1. **Project shell + `projectContextGuard`** — после enforcement код не меняется: 403/404 приходят с сервера.
-2. **`CurrentUserService`** — сейчас `environment.devUserId`, позже claims JWT; интерфейс стабилен.
-3. **`ProjectContextStore`** — единственное место правил: `isOwner`, `role`, `isMember`, `can*()`. Заглушка → реальные вычисления.
-4. **`ProjectMember` как фича** — данные, на которых стоит авторизация.
+1. **Project shell + `projectContextGuard`** — после enforcement код не менялся: 403/404 приходят с сервера.
+2. **`CurrentUserService`** — обёртка над `AuthService` (профиль из JWT/`localStorage`); интерфейс стабилен с волны 0.
+3. **`ProjectContextStore`** — единственное место правил: `isOwner`, `role`, `isMember`, `can*()`. Capabilities по матрице волны 5.
+4. **`ProjectMember` как фича** — данные, на которых стоит авторизация (сервер проверяет членство на каждом запросе).
 
-Плюс: JWT-интерсептор, `authGuard`, 401 → login, payload без `createdById`/`executedById`/`reporterId`.
+Плюс: `authInterceptor` (Bearer), `authGuard`/`adminGuard`, 401 → `/login?returnUrl=`, payload без `ownerId`/`createdById`/`executedById`/`reporterId`.

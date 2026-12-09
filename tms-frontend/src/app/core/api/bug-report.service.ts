@@ -2,7 +2,6 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { CurrentUserService } from '../auth/current-user.service';
 import { PageResponse } from '../models/page-response.model';
 import {
   BugReport, BugReportCreateInput, BugReportUpdateRequest, BugSeverity, BugStatus,
@@ -24,7 +23,6 @@ export interface BugReportListQuery {
 @Injectable({ providedIn: 'root' })
 export class BugReportService {
   private readonly http = inject(HttpClient);
-  private readonly currentUser = inject(CurrentUserService);
   private readonly base = `${environment.apiUrl}/execution/bug-reports`;
 
   list(query: BugReportListQuery = {}): Observable<PageResponse<BugReport>> {
@@ -38,14 +36,13 @@ export class BugReportService {
   }
 
   /**
-   * `projectId` — из контекста маршрута, `reporterId` — текущий пользователь
-   * (автор не выбирается в форме). `testResultId` приходит из query-параметра.
+   * `projectId` — из контекста маршрута, `testResultId` — из query-параметра.
+   * Автора (`reporterId`) сервер берёт из токена, в форме он не выбирается.
    */
   create(projectId: string, input: BugReportCreateInput): Observable<BugReport> {
     return this.http.post<BugReport>(this.base, {
       ...input,
       projectId,
-      reporterId: this.currentUser.userId(),
     });
   }
 

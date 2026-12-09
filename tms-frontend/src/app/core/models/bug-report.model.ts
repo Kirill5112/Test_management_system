@@ -33,15 +33,14 @@ export interface BugReportCreateRequest {
   severity: BugSeverity;
   priority: BugPriority;
   assigneeId?: string | null;
-  reporterId: string;
 }
 
 /**
- * Ввод формы создания: `projectId` берётся из контекста маршрута, `reporterId` —
- * из `CurrentUserService`, `testResultId` — из query-параметра. Все три
- * подставляет `BugReportService`.
+ * Ввод формы создания: `projectId` берётся из контекста маршрута,
+ * `testResultId` — из query-параметра. Автора (`reporterId`) сервер берёт
+ * из токена. `projectId` подставляет `BugReportService`.
  */
-export type BugReportCreateInput = Omit<BugReportCreateRequest, 'projectId' | 'reporterId'>;
+export type BugReportCreateInput = Omit<BugReportCreateRequest, 'projectId'>;
 
 /**
  * Update: `testResultId`, `projectId` и `reporterId` на сервере неизменяемы —

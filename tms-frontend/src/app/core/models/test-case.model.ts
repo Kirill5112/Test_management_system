@@ -39,11 +39,10 @@ export interface TestCaseCreateRequest {
   priority: TestCasePriority;
   type: TestCaseType;
   status?: TestCaseStatus;
-  createdById?: string | null;
 }
 
-/** Ввод формы создания: `suiteId` из контекста, `createdById` из `CurrentUserService`. */
-export type TestCaseCreateInput = Omit<TestCaseCreateRequest, 'suiteId' | 'createdById'>;
+/** Ввод формы создания: `suiteId` из контекста; автора сервер берёт из токена. */
+export type TestCaseCreateInput = Omit<TestCaseCreateRequest, 'suiteId'>;
 
 /** Update без `suiteId` и `createdById` — перемещение только через PATCH /{id}/suite. */
 export interface TestCaseUpdateRequest {
