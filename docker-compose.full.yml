@@ -1,0 +1,223 @@
+# Isolated TMS stack: only api-gateway publishes a port (8080).
+#
+#   docker compose -f docker-compose.full.yml up -d --build
+#   docker compose -f docker-compose.full.yml ps
+#
+# Networks:
+#   edge    — api-gateway only (the single entry point)
+#   backend — everything else; gateway is attached to it as well
+#
+# The dev stack (docker-compose.yml) stays untouched: it publishes Postgres and
+# Kafka on the host for IDEA-based development.
+
+name: tms-full
+
+networks:
+  edge:
+  backend:
+
+x-java-service: &java-service
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+# Base images are overridable for air-gapped / mirror-only environments:
+#   TMS_MAVEN_IMAGE / TMS_JRE_IMAGE (see docker/Dockerfile.service).
+x-build-args: &build-args
+  TMS_MAVEN_IMAGE: ${TMS_MAVEN_IMAGE:-maven:3.9-eclipse-temurin-21}
+  TMS_JRE_IMAGE: ${TMS_JRE_IMAGE:-eclipse-temurin:21-jre}
+
+services:
+  postgres:
+    image: postgres:18
+    container_name: tms-full-postgres
+    restart: unless-stopped
+    networks: [backend]
+    environment:
+      POSTGRES_DB: tms
+      POSTGRES_USER: tms
+      POSTGRES_PASSWORD: tms
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tms -d tms"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  kafka:
+    image: apache/kafka:4.0.0
+    container_name: tms-full-kafka
+    restart: unless-stopped
+    networks: [backend]
+    environment:
+      CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
+      # No EXTERNAL listener: the broker is only reachable inside the network.
+      KAFKA_LISTENERS: "INTERNAL://:29092,CONTROLLER://:9093"
+      KAFKA_ADVERTISED_LISTENERS: "INTERNAL://kafka:29092"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "INTERNAL"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      KAFKA_LOG_DIRS: "/var/lib/kafka/data"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:29092 >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  eureka-server:
+    <<: *java-service
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.service
+      args:
+        <<: *build-args
+        MODULE: eureka-server
+        SERVER_PORT: "8761"
+    container_name: tms-full-eureka
+    networks: [backend]
+    healthcheck:
+      # eureka-server has no actuator; the registry endpoint is the probe.
+      test: ["CMD-SHELL", "curl -fsS -H 'Accept: application/json' http://localhost:8761/eureka/apps >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  test-repository-service:
+    <<: *java-service
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.service
+      args:
+        <<: *build-args
+        MODULE: test-repository-service
+        SERVER_PORT: "8081"
+    container_name: tms-full-repository
+    networks: [backend]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/tms
+      SPRING_DATASOURCE_USERNAME: tms
+      SPRING_DATASOURCE_PASSWORD: tms
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      # Register by service name (docker DNS) instead of the container IP.
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "false"
+      EUREKA_INSTANCE_HOSTNAME: test-repository-service
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-32-bytes-minimum}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8081/actuator/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
+  test-execution-service:
+    <<: *java-service
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.service
+      args:
+        <<: *build-args
+        MODULE: test-execution-service
+        SERVER_PORT: "8082"
+    container_name: tms-full-execution
+    networks: [backend]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/tms
+      SPRING_DATASOURCE_USERNAME: tms
+      SPRING_DATASOURCE_PASSWORD: tms
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "false"
+      EUREKA_INSTANCE_HOSTNAME: test-execution-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8082/actuator/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
+  api-gateway:
+    <<: *java-service
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.service
+      args:
+        <<: *build-args
+        MODULE: api-gateway
+        SERVER_PORT: "8080"
+        # Bundles the Angular build into the jar (UI + API on one port).
+        MVN_PROFILE: -Pwith-frontend
+    container_name: tms-full-gateway
+    networks: [edge, backend]
+    ports:
+      - "8080:8080"          # the only published port in this stack
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "false"
+      EUREKA_INSTANCE_HOSTNAME: api-gateway
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-32-bytes-minimum}
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      test-repository-service:
+        condition: service_healthy
+      test-execution-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
+
+  # Admin UI — no published port here; docker-compose.debug.yml binds it locally.
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: tms-full-kafka-ui
+    restart: unless-stopped
+    networks: [backend]
+    environment:
+      KAFKA_CLUSTERS_0_NAME: tms-full
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+      DYNAMIC_CONFIG_ENABLED: "true"
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  kafka_data:

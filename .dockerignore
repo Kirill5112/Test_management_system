@@ -1,0 +1,24 @@
+# Build context for docker/Dockerfile.service.
+# Keep it minimal: Maven needs the POMs and sources, nothing else.
+.git
+.gitignore
+.idea
+*.iml
+*.ipr
+*.iws
+
+# Build outputs — rebuilt inside the image
+**/target/
+!**/src/**/target/
+
+# Node / Angular artifacts — rebuilt by frontend-maven-plugin inside the image
+**/node_modules/
+tms-frontend/dist/
+tms-frontend/.angular/
+
+# Docs and tooling not needed for the build
+docs/
+.postman/
+postman/
+**/*.md
+docker-compose*.yml

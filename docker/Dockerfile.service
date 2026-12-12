@@ -1,0 +1,51 @@
+#
+# Generic multi-stage image for TMS Java services.
+#
+# Build context MUST be the repository root (modules depend on tms-common),
+# so the module to build is passed as a build argument:
+#
+#   docker build -f docker/Dockerfile.service \
+#     --build-arg MODULE=api-gateway \
+#     --build-arg MVN_PROFILE=-Pwith-frontend .
+#
+# There is no Maven wrapper in this repository, so the build stage uses the
+# official Maven image instead of ./mvnw.
+#
+# Base images are overridable so an air-gapped / mirror-only environment can
+# point them at a local registry, e.g.:
+#   TMS_MAVEN_IMAGE=mirror.gcr.io/library/maven:3.9-eclipse-temurin-21
+#   TMS_JRE_IMAGE=mirror.gcr.io/library/eclipse-temurin:21-jre
+
+ARG TMS_MAVEN_IMAGE=maven:3.9-eclipse-temurin-21
+ARG TMS_JRE_IMAGE=eclipse-temurin:21-jre
+
+# ---------------------------------------------------------------- build stage
+FROM ${TMS_MAVEN_IMAGE} AS build
+WORKDIR /build
+
+# Module to build (relative to the repository root).
+ARG MODULE
+# Optional Maven profile, e.g. "-Pwith-frontend" for api-gateway.
+ARG MVN_PROFILE
+
+COPY . .
+
+RUN mvn -B -DskipTests ${MVN_PROFILE} -pl "${MODULE}" -am package
+
+# ---------------------------------------------------------------- runtime stage
+FROM ${TMS_JRE_IMAGE}
+WORKDIR /app
+
+# curl is required by the compose healthchecks.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
+
+ARG MODULE
+ARG SERVER_PORT=8080
+
+COPY --from=build /build/${MODULE}/target/*.jar app.jar
+
+EXPOSE ${SERVER_PORT}
+
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

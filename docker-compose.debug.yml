@@ -1,0 +1,22 @@
+# Optional debug overlay: binds admin/service ports to 127.0.0.1 only.
+#
+#   docker compose -f docker-compose.full.yml -f docker-compose.debug.yml up -d
+#
+# Bound to loopback (not 0.0.0.0) so nothing is exposed outside the machine.
+
+services:
+  eureka-server:
+    ports:
+      - "127.0.0.1:8761:8761"
+
+  test-repository-service:
+    ports:
+      - "127.0.0.1:8081:8081"
+
+  test-execution-service:
+    ports:
+      - "127.0.0.1:8082:8082"
+
+  kafka-ui:
+    ports:
+      - "127.0.0.1:8090:8080"
