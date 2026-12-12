@@ -7,6 +7,11 @@ spring:
       - org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
   application:
     name: api-gateway
+  # Статику (Angular) раздаёт SpaWebConfig; дефолтные маппинги Boot отключаем,
+  # чтобы не было двух обработчиков на один паттерн /**.
+  web:
+    resources:
+      add-mappings: false
   cloud:
     gateway:
       discovery:

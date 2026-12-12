@@ -16,7 +16,7 @@ TMS — система управления тестированием. Backend:
 pom.xml                 — parent (com.example.tms:tms, packaging=pom, базовый пакет org.learn)
 tms-common/             — DTO, enum'ы, ErrorCode, исключения, GlobalExceptionHandler, KafkaTopics, TestRunFinishedEvent
 eureka-server/          — :8761
-api-gateway/            — :8080, WebFlux-only (без starter-web!)
+api-gateway/            — :8080, Spring MVC (`gateway-server-webmvc`); опционально раздаёт Angular из jar (профиль `with-frontend`)
 test-repository-service — :8081, схема test_repository, пакет org.learn.testRepositoryService.*
 test-execution-service  — :8082, схема test_execution, пакет org.learn.testExecutionService.*
 tms-frontend/           — Angular 22, отдельный npm-проект (НЕ maven-модуль)
@@ -106,6 +106,7 @@ docs/v1/, docs/v2/      — v2 актуальны (11 конспектов)
 16. **Волна 3 (BugReports) реализована и протестирована (05.12.2026):** бэкенд — правка `BugReportService.applyResolvedAt` (сброс `resolvedAt` при статусе вне RESOLVED/CLOSED, переоткрытие больше не хранит старую дату) + `ProjectMemberClient.checkMembership` (Б-7 закрыт); экран `/projects/:projectId/bugs` — **состояние списка целиком в query params** (`status`, `severity`, `assignee`, `mine`, `sort`, `page`, `size`): компонент читает `route.queryParamMap` и меняет URL только через `router.navigate(..., {replaceUrl: true})`, поэтому deep link/F5/«Назад» работают бесплатно; серверная сортировка через `MatSort` (колонки = поля сущности); форма `new`/`:bugId/edit` (status только при правке); детали `:bugId` со ссылкой на прогон результата; `ProjectMemberPickerComponent` (CVA, только участники проекта — фронт + бэкенд проверяют); `UserDirectoryService` — кэш профилей (обход Б-3, используется и пикером, и списком, и деталями); кнопка «Report bug» у FAILED-результата → `/bugs/new?testResultId=` с предзаполнением заголовка из названия кейса и описания из `actualResult`/`comment`. Пункт Bugs в shell (после Runs) и ссылка в Overview.
 17. **Волна 4 (статистика прогона + UX-полировка + budget) реализована (06.12.2026):** бэкенд Б-15 — `RunSummaryResponse {total, passed, failed, blocked, skipped}` в `tms-common`, `TestResultService.summary` (5× `count*`), `GET /test-results/summary?testRunId=` (объявлен до `/{id}`); `RunSummaryService` + `RunSummaryComponent` (полоса распределения, «Passed X of Y (Z %)», чипы) — карточка на деталях прогона (перезагрузка на start/complete/abort) и на экране результатов (после диалога и `deleteSuccess`); Overview — 4 счётчика через `size:1` + `totalElements`; `ConfirmService` вместо 9 нативных `confirm()`; `EmptyStateComponent` на 9 экранах; `ListSkeletonComponent` + shimmer в `styles.scss` вместо спиннеров на 10 экранах; `TestCaseDirectoryService` (название кейса в результатах и в плашке формы бага) и `UserDirectoryService` (Created by / Executed by / Owner / Created by в кейсе); `chipClass()` + классы `.chip-*` в 6 экранах; `NotificationService` (snackbar) на success-actions runs/results/bugs, `test-run.effects` переведён на функциональные; `TmsTitleStrategy` → «TMS · <title>»; budget initial 800 kB / 1.2 MB — сборка без warning (753.83 kB).
 18. **Волна 5, этап 4 (фронт-авторизация) реализован и протестирован (09.12.2026):** `AuthService` (signals `token`/`user`, `isAuthenticated` по `exp`, `hydrate()` из `localStorage['tms.auth']` с очисткой протухшего/битого токена, `login`/`register`/`logout`); `authInterceptor` (Bearer на всё кроме `/repository/auth/login|register`, стоит первым — `withInterceptors([authInterceptor, errorInterceptor])`); `errorInterceptor`: 401 → `logout()` + `/login?returnUrl=`, 401/409 на auth-эндпоинтах молча отдаются форме, 403 → `/forbidden`; `authGuard` (→ `/login?returnUrl`) + `adminGuard` (→ `/forbidden`); страницы `/login` и `/register` в `features/auth/` вне `MainLayout` (Material card, reactive forms, UI на английском, авто-логин после регистрации, `returnUrl` только внутренний путь); маршруты login/register объявлены **до** layout-маршрута; `CurrentUserService` — обёртка над `AuthService`, `environment.devUserId` удалён; identity-поля убраны из всех create/update payload'ов (`ownerId`, `createdById`, `executedById`, `reporterId`) и из типов; `ProjectContextStore`: `canManageRepository`/`canManageRuns`/`canExecuteResults` = owner|MANAGER|TESTER, `canManageBugs` = любой участник; `MainLayout`: username + роль + logout, Administration только для `ADMIN`; 8 unit-тестов `AuthService` (hydrate валидный/протухший/битый/пустой, login, register, logout) — `npm test` 10/10, `npm run build` 756.59 kB без warning. **Ручной E2E по чек-листу §6 пройден 09.12.2026.**
+19. **UI на Gateway (этапы 1–4 плана «UI на Gateway и изоляция портов») реализованы (12.12.2026), ждут ручной проверки:** в `api-gateway/pom.xml` — свойства `frontend.dir`/`frontend.dist`/`node.version`/`npm.version`/`skip.frontend` и opt-in профиль `with-frontend` (`frontend-maven-plugin` 1.15.1: install node+npm → `npm ci` → `npm run build --configuration production`; `maven-resources-plugin` копирует `tms-frontend/dist/tms-frontend/browser` → `target/classes/static` на `process-classes`); новый `config/SpaWebConfig` — SPA-fallback на `static/index.html` для путей без расширения, кроме `/api/**` и `/actuator/**` (файл с точкой → честный 404); в `application.yml` — `spring.web.resources.add-mappings=false` (чтобы не было двойного обработчика `/**`); `SecurityConfig` — `auth`-эндпоинты + `/actuator/health` + `/error` → `permitAll`, `/actuator/**` → `denyAll`, `/api/**` → `authenticated`, остальное (статика/SPA) → `permitAll`. Проверено: `mvn -Pwith-frontend -pl api-gateway -am clean package` — BUILD SUCCESS, в jar есть `BOOT-INF/classes/static/{index.html,main-*.js,styles-*.css}`; runtime на jar — `GET /` и `GET /projects/abc/runs` → `200 text/html`, `/api/repository/projects` без токена → `401`, `/actuator/gateway/routes` → закрыт. Docker-изоляция (этапы 5–7 плана) ещё **не** сделана.
 
 ### 5.2. Что осталось / известно
 
@@ -119,6 +120,7 @@ docs/v1/, docs/v2/      — v2 актуальны (11 конспектов)
 - Effects: все фичи на функциональных эффектах (волна 4 унифицировала `test-runs`).
 - `npm run build`: budget initial поднят до 800 kB / 1.2 MB (волна 4), сборка без warning; факт — 756.59 kB.
 - UI-тексты местами на английском; подтверждения — через `ConfirmService` (нативных `confirm()` не осталось).
+- UI из jar Gateway (профиль `with-frontend`): `localStorage['tms.auth']` привязан к origin — переход `:4200` → `:8080` сбрасывает сессию, нужен повторный логин (не баг). `dist/` покрыт `.gitignore`; `target/frontend` (скачанный Node) — внутри `target/`, тоже игнорируется.
 - **Любой inject-able класс в `core/`/`shared/` обязан иметь `@Injectable`**: сервис без декоратора падает `NullInjectorError` только в рантайме (экран пустой), `tsc`/`ng build` это не ловят — так в волне 4 «сломался» `ConfirmService` (исправлено 06.12.2026).
 - `steps[]` в JSONB: `order` проставляется как `index + 1` при отправке. Перестановка в UI — обмен значений через `patchValue` (без `removeAt/insert`, который ломает привязку `formControlName` в Angular 22).
 
@@ -152,16 +154,26 @@ $env:PATH = "C:\Users\Kirill\AppData\Roaming\fnm\node-versions\v24.22.3\installa
 ```
 
 ```powershell
+```powershell
 # фронт (workdir = tms-frontend)
 npm run build          # проверка компиляции
 npm test -- --watch=false
-npm start              # http://localhost:4200 (нужен живой Gateway)
+npm start              # http://localhost:4200 (dev-server + proxy на :8080)
 
 # бэкенд
 docker compose up -d
 mvn -q clean install
 curl -s http://localhost:8080/api/repository/actuator/health
 curl -s http://localhost:8080/api/execution/actuator/health
+
+# Gateway как единая точка входа (UI + API на :8080)
+mvn -Pwith-frontend -pl api-gateway -am clean package   # ~2 мин: скачает node/npm в target/frontend, npm ci + ng build
+java -jar api-gateway/target/api-gateway-0.0.1-SNAPSHOT.jar
+# → http://localhost:8080 — UI из jar; deep links (/projects/:id/runs) отдаёт SPA-fallback
+# фронт не нужен для сборки: -Dskip.frontend=true (собирает gateway без Angular)
+```
+
+`frontend-maven-plugin` качает Node сам (PATH не нужен); `mvn clean` удаляет `target/frontend` → повторная закачка. Версии `node.version`/`npm.version` в `api-gateway/pom.xml` держать синхронно с `tms-frontend/.node-version` и `packageManager`.
 ```
 
 Запуск сервисов — IDEA Compound `TMS-All` (Eureka → Gateway → Repo → Exec, пауза 10–15 c).

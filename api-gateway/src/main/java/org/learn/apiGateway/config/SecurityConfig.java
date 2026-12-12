@@ -26,10 +26,12 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/api/repository/auth/login",
                                 "/api/repository/auth/register",
-                                "/actuator/**",
+                                "/actuator/health",
                                 "/error")
                         .permitAll()
-                        .anyRequest().authenticated())
+                        .requestMatchers("/actuator/**").denyAll()
+                        .requestMatchers("/api/**").authenticated()
+                        .anyRequest().permitAll())
                 .exceptionHandling(e -> e.authenticationEntryPoint(
                         new RestAuthenticationEntryPoint(objectMapper)))
                 .addFilterBefore(new JwtAuthFilter(jwtTokenCodec, objectMapper),
